@@ -90,6 +90,7 @@ def check_t2(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
         or artifact.get("class") != "T2"
         or not isinstance(artifact.get("input_hash"), str)
         or not isinstance(artifact.get("document_count"), int)
+        or isinstance(artifact.get("document_count"), bool)
         or not isinstance(artifact.get("records"), list)
     ):
         return False, [ReasonCode.SCHEMA.value], checks_run, {"error": "schema failed"}
@@ -131,7 +132,11 @@ def check_t2(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
                 codes.append(ReasonCode.CITATION_MISMATCH.value)
                 continue
             doc_text = docs[cit_doc]
-            if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start or end > len(doc_text):
+            if (
+                not isinstance(start, int) or isinstance(start, bool)
+                or not isinstance(end, int) or isinstance(end, bool)
+                or start < 0 or end <= start or end > len(doc_text)
+            ):
                 codes.append(ReasonCode.CITATION_UNRESOLVED.value)
                 continue
             extracted = doc_text[start:end].strip()

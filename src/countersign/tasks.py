@@ -91,6 +91,10 @@ class TaskService:
         now: int | None = None,
     ) -> dict[str, Any]:
         current = now if now is not None else now_ts()
+        if isinstance(budget, bool) or not isinstance(budget, int) or budget <= 0:
+            raise TaskError(ReasonCode.SCHEMA, "Task budget must be a positive integer", 400)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            raise TaskError(ReasonCode.SCHEMA, "Task value must be a positive integer", 400)
         if check_id not in CHECK_REGISTRY:
             raise TaskError(ReasonCode.CHECK_UNKNOWN, f"Unknown check_id {check_id!r}", 400)
         if CHECK_REGISTRY[check_id] != task_class:
@@ -132,11 +136,19 @@ class TaskService:
         )
         return {"id": tid, "state": "created", "epoch": 1, "attempt": 1, "log_seq": ev["seq"]}
 
+    def _require_task_requester_or_owner(self, task: sqlite3.Row, actor_kid: str) -> None:
+        actor = normalize_kid(actor_kid)
+        req_kid = normalize_kid(str(task["requester"]))
+        req_owner = self.registry.owner_for_kid(req_kid) or req_kid
+        if actor not in (req_kid, req_owner):
+            raise TaskError(ReasonCode.OWNER_CREDENTIAL_INVALID, "Only task requester or its owner is authorized", 403)
+
     def save_plan(self, task_id: str, requester_kid: str, plan: dict[str, Any], now: int | None = None) -> dict[str, Any]:
         current = now if now is not None else now_ts()
         task = self.conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if task is None:
             raise TaskError(ReasonCode.TASK_NOT_ACTIVE, f"Task {task_id} not found", 404)
+        self._require_task_requester_or_owner(task, requester_kid)
         self.conn.execute(
             "UPDATE tasks SET state = 'planned', plan_json = ? WHERE id = ?",
             (jcs_str(plan), task_id),
@@ -177,6 +189,7 @@ class TaskService:
             raise TaskError(ReasonCode.TASK_NOT_ACTIVE, "Task not found", 404)
         if str(task["state"]) in ("settled", "cancelled"):
             raise TaskError(ReasonCode.TASK_NOT_ACTIVE, f"Task is {task['state']}", 409)
+        self._require_task_requester_or_owner(task, issuer_kid)
 
         # Enforce owner credential scope & spend cap at lease issuance (Blueprint Section 16.4)
         subj = normalize_kid(subject_kid)
@@ -445,6 +458,14 @@ class TaskService:
         req_owner = self.registry.owner_for_kid(req_kid) or req_kid
         wrk_owner = self.registry.owner_for_kid(wrk_kid) or wrk_kid
         ver_owner = self.registry.owner_for_kid(ver_kid) or ver_kid
+
+        # A worker (or its owner) may NEVER verify or pass its own work!
+        if ver_owner == wrk_owner:
+            raise TaskError(
+                ReasonCode.INSUFFICIENT_INDEPENDENCE,
+                "Worker owner cannot verify its own delivery",
+                403,
+            )
 
         # R5: Above newcomer threshold, requester cannot self-verify unless explicitly testing unconfirmed griefing below threshold
         if ver_owner == req_owner and int(task["value"]) > cfg.NEWCOMER_MAX_VALUE and not force_unconfirmed_fail:
@@ -763,6 +784,7 @@ class TaskService:
         if str(task["state"]) == "settled":
             raise TaskError(ReasonCode.ALREADY_SETTLED, "Cannot stop an already settled task", 409)
 
+        self._require_task_requester_or_owner(task, owner_kid)
         actor = normalize_kid(owner_kid)
         req_owner = self.registry.owner_for_kid(str(task["requester"])) or str(task["requester"])
         new_epoch = int(task["epoch"]) + 1
@@ -915,9 +937,15 @@ class TaskService:
         if not mismatch:
             return {"found_mismatch": False, "receipt_id": receipt_id, "bounty_paid": 0}
 
-        # Overturn the falsely passed receipt and slash/pay bounty from pool:insurance
-        self.conn.execute("UPDATE receipts SET overturned = 1 WHERE id = ?", (receipt_id,))
-        self.conn.commit()
+        aud_owner = self.registry.owner_for_kid(aud_kid) or aud_kid
+        if aud_owner in (str(rcpt["worker_owner"]), str(rcpt["verifier_owner"])):
+            raise TaskError(
+                ReasonCode.INSUFFICIENT_INDEPENDENCE,
+                "Original worker or verifier owner cannot claim audit bounty on own receipt",
+                403,
+            )
+
+        # Pay bounty BEFORE committing overturned flag so failed/duplicate claims never mutate receipt state!
         finding_hash = sha256_prefixed(jcs_bytes({"receipt_id": receipt_id, "reason_codes": codes}))
         bounty_id = f"bnt_{secrets.token_hex(4)}"
         try:
@@ -932,6 +960,9 @@ class TaskService:
             )
         except LedgerError as exc:
             raise TaskError(exc.code, exc.detail, 409) from exc
+
+        self.conn.execute("UPDATE receipts SET overturned = 1 WHERE id = ?", (receipt_id,))
+        self.conn.commit()
 
         self.log.append(
             "audit.bounty",

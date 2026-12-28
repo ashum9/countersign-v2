@@ -8,6 +8,7 @@ never bypassing a single security check.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 from pathlib import Path
 from typing import Any
@@ -99,8 +100,12 @@ def playground_register_agent(
     """Create a real Ed25519 keypair + Owner Credential + signed Agent Card and register via RFC 9421 POST."""
     t = int(app.state.get_now())
     clean_handle = handle.strip()
-    if not clean_handle:
-        return {"ok": False, "reason_code": "schema", "detail": "Handle is required"}
+    if not clean_handle or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{1,47}", clean_handle):
+        return {
+            "ok": False,
+            "reason_code": "schema",
+            "detail": "Handle must be 2–48 chars using letters, digits, '.', '_', or '-'.",
+        }
 
     owner_kp = KeyPair.generate()
     agent_kp = KeyPair.generate()

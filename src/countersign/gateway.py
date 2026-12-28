@@ -82,8 +82,13 @@ class ToolGateway:
             return False, ReasonCode.OWNER_CREDENTIAL_INVALID
         if int(approval["exp"]) < current:
             return False, ReasonCode.APPROVAL_EXPIRED
+        subj_kid = normalize_kid(str(approval["subject"]))
+        owner_kid = normalize_kid(expected_owner_kid)
+        subj_row = self.conn.execute("SELECT owner_kid FROM agents WHERE kid = ?", (subj_kid,)).fetchone()
+        if subj_row is None or str(subj_row["owner_kid"]) != owner_kid:
+            return False, ReasonCode.OWNER_CREDENTIAL_INVALID
         body = {k: v for k, v in approval.items() if k != "sig"}
-        if not verify_object(expected_owner_kid, DOMAIN_APPROVE, body, str(approval["sig"])):
+        if not verify_object(owner_kid, DOMAIN_APPROVE, body, str(approval["sig"])):
             return False, ReasonCode.OWNER_CREDENTIAL_INVALID
 
         cred_id = f"apr_{sha256_prefixed(jcs_bytes(body))[7:23]}"
@@ -200,46 +205,65 @@ class ToolGateway:
         if spent + int(spend_credits) > budget:
             return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.SPEND_CAP_EXCEEDED, current)
 
-        # 8. Owner approval bound to exact payload_hash when spend > APPROVAL_THRESHOLD_CREDITS or external effect
+        # 8. Owner approval bound to exact subject, amount, and payload_hash when spend > APPROVAL_THRESHOLD_CREDITS or external effect
         requires_approval = int(spend_credits) > cfg.APPROVAL_THRESHOLD_CREDITS or scope.startswith("tool.http.")
         if requires_approval:
-            # Resolve owner of this agent or requester
+            # Resolve pinned owner of this agent (fail closed if missing!)
             owner_row = self.conn.execute("SELECT owner_kid FROM agents WHERE kid = ?", (actor,)).fetchone()
             expected_owner = str(owner_row["owner_kid"]) if owner_row and owner_row["owner_kid"] else None
+            if expected_owner is None:
+                return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.OWNER_CREDENTIAL_INVALID, current)
 
-            # Use inline approval or lookup stored approval for this task+subject
+            # Use inline approval or lookup stored approval matching (task_id, payload_hash) first
             cand_apr = approval
             if cand_apr is None:
                 row_apr = self.conn.execute(
                     """
                     SELECT claims, sig, issuer FROM credentials
                     WHERE typ = 'approve' AND subject = ?
-                    ORDER BY iat DESC LIMIT 20
+                    ORDER BY iat DESC LIMIT 50
                     """,
                     (actor,),
                 ).fetchall()
+                fallback_apr = None
                 for r in row_apr:
                     c = json.loads(r["claims"])
                     if c.get("task_id") == task_id:
-                        cand_apr = {**c, "sig": r["sig"]}
-                        break
+                        if c.get("payload_hash") == p_hash:
+                            cand_apr = {**c, "sig": r["sig"]}
+                            break
+                        if fallback_apr is None:
+                            fallback_apr = {**c, "sig": r["sig"]}
+                if cand_apr is None:
+                    cand_apr = fallback_apr
 
             if cand_apr is None:
                 return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.APPROVAL_REQUIRED, current)
+
+            # Check subject matches actor (prevents replaying another agent's inline approval)
+            try:
+                apr_subject = normalize_kid(str(cand_apr.get("subject", "")))
+            except ValueError:
+                return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.OWNER_CREDENTIAL_INVALID, current)
+            if apr_subject != actor:
+                return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.SCOPE_NOT_HELD, current)
 
             # Check expiry
             if int(cand_apr.get("exp", 0)) < current:
                 return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.APPROVAL_EXPIRED, current)
 
-            # Check signature against pinned owner key
-            if expected_owner is not None:
-                apr_body = {k: v for k, v in cand_apr.items() if k != "sig"}
-                if not verify_object(expected_owner, DOMAIN_APPROVE, apr_body, str(cand_apr.get("sig", ""))):
-                    return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.OWNER_CREDENTIAL_INVALID, current)
+            # Check signature strictly against pinned owner key
+            apr_body = {k: v for k, v in cand_apr.items() if k != "sig"}
+            if not verify_object(expected_owner, DOMAIN_APPROVE, apr_body, str(cand_apr.get("sig", ""))):
+                return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.OWNER_CREDENTIAL_INVALID, current)
 
             # Payload hash binding check (1-byte change -> approval_payload_mismatch!)
             if cand_apr.get("payload_hash") != p_hash or cand_apr.get("task_id") != task_id:
                 return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.APPROVAL_PAYLOAD_MISMATCH, current)
+
+            # Approved credit amount must cover actual spend
+            if int(cand_apr.get("amount_credits", 0)) < int(spend_credits):
+                return self._refuse(actor, task_id, lease_id, scope, p_hash, ReasonCode.SPEND_CAP_EXCEEDED, current)
 
         # Record spend & log tool.call BEFORE executing effect
         if spend_credits > 0:

@@ -324,7 +324,10 @@ def create_app(
             return err
         assert vr is not None
         current = int(app.state.get_now())
-        target_kid = normalize_kid(str(vr.payload.get("kid", "")))
+        try:
+            target_kid = normalize_kid(str(vr.payload.get("kid", "")))
+        except ValueError:
+            return _err_response(ReasonCode.KEY_NOT_REGISTERED, "Malformed agent kid", 400)
         reason = str(vr.payload.get("reason", "owner_revoked"))
         row = app.state.conn.execute("SELECT handle, owner_kid FROM agents WHERE kid = ?", (target_kid,)).fetchone()
         if row is None:
@@ -353,25 +356,53 @@ def create_app(
 
     @app.post("/registry/qualify")
     async def api_qualify(request: Request) -> JSONResponse:
+        """Registry-executed capability probes: agents CANNOT self-report passed=True!
+
+        Callers must submit actual candidate `artifact` payloads inside `cases` (verified
+        deterministically server-side via `run_check`), unless signed by `reg_kp` itself.
+        """
+        from countersign.checks import CHECK_REGISTRY, run_check
+
         vr, err = await _verify_route(request, "/registry/qualify")
         if err is not None:
             return err
         assert vr is not None
         current = int(app.state.get_now())
-        target_kid = normalize_kid(str(vr.payload.get("kid", vr.kid)))
+        try:
+            target_kid = normalize_kid(str(vr.payload.get("kid", vr.kid)))
+        except ValueError:
+            return _err_response(ReasonCode.KEY_NOT_REGISTERED, "Malformed target kid", 400)
         check_id = str(vr.payload.get("check_id", CHECK_ID_T1))
-        results = vr.payload.get("cases") or [{"case": "probe_1", "passed": True}, {"case": "probe_2", "passed": True}, {"case": "probe_3", "passed": True}]
+        if check_id not in CHECK_REGISTRY:
+            return _err_response(ReasonCode.CHECK_UNKNOWN, f"Unknown check_id {check_id!r}", 400)
+        cases = vr.payload.get("cases")
+        if not isinstance(cases, list) or not cases:
+            return _err_response(ReasonCode.SCHEMA, "Non-empty cases list with candidate artifacts is required", 400)
+
+        corpus = corpus_for_class(CHECK_REGISTRY[check_id])
         recorded = []
         passes = 0
-        for item in results:
-            passed = bool(item.get("passed", False))
+        for item in cases:
+            if not isinstance(item, dict) or "case" not in item:
+                return _err_response(ReasonCode.SCHEMA, "Each probe case must include a 'case' name", 400)
+            if "artifact" in item:
+                res = run_check(check_id, corpus, item["artifact"])
+                passed = res.passed
+            elif vr.kid == reg_kp.kid:
+                passed = bool(item.get("passed", False))
+            else:
+                return _err_response(
+                    ReasonCode.OWNER_CREDENTIAL_INVALID,
+                    "Agents cannot self-report probe results; submit candidate 'artifact' for deterministic verification",
+                    403,
+                )
             if passed:
                 passes += 1
             recorded.append(app.state.registry.record_probe(reg_kp, target_kid, check_id, str(item["case"]), passed, now=current))
         if passes < 2:
-            return _err_response(ReasonCode.PROBE_FAILED, f"Probe passed {passes}/{len(results)}", 400)
-        app.state.log.append("registry.qualify", reg_kp.kid, {"kid": target_kid, "check_id": check_id, "passed": passes, "total": len(results)}, now=current)
-        return JSONResponse({"ok": True, "passed": passes, "total": len(results), "probes": recorded})
+            return _err_response(ReasonCode.PROBE_FAILED, f"Probe passed {passes}/{len(cases)}", 400)
+        app.state.log.append("registry.qualify", reg_kp.kid, {"kid": target_kid, "check_id": check_id, "passed": passes, "total": len(cases)}, now=current)
+        return JSONResponse({"ok": True, "passed": passes, "total": len(cases), "probes": recorded})
 
     @app.post("/registry/import")
     async def api_import_foreign(request: Request) -> JSONResponse:
@@ -422,14 +453,22 @@ def create_app(
 
     @app.post("/mcp")
     async def api_mcp_call(request: Request) -> JSONResponse:
-        body = await request.json()
+        try:
+            body = await request.json()
+        except Exception:
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "Parse error"}}, status_code=400)
+        if not isinstance(body, dict):
+            return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid request"}}, status_code=400)
         if body.get("method") == "tools/list":
             return JSONResponse({"jsonrpc": "2.0", "id": body.get("id", 1), "result": {"tools": [app.state.interop.mcp_tool_manifest()]}})
         if body.get("method") == "tools/call":
             params = body.get("params") or {}
-            if params.get("name") != "countersign_discover":
+            if not isinstance(params, dict) or params.get("name") != "countersign_discover":
                 return JSONResponse({"jsonrpc": "2.0", "id": body.get("id", 1), "error": {"code": -32601, "message": "Unknown tool"}}, status_code=404)
-            result = app.state.interop.mcp_discover(params.get("arguments") or {}, now=int(app.state.get_now()))
+            try:
+                result = app.state.interop.mcp_discover(params.get("arguments") or {}, now=int(app.state.get_now()))
+            except (KeyError, ValueError, TypeError) as exc:
+                return JSONResponse({"jsonrpc": "2.0", "id": body.get("id", 1), "error": {"code": -32602, "message": f"Invalid params: {exc}"}}, status_code=400)
             return JSONResponse({"jsonrpc": "2.0", "id": body.get("id", 1), "result": result})
         return JSONResponse({"jsonrpc": "2.0", "id": body.get("id", 1), "error": {"code": -32600, "message": "Unsupported method"}}, status_code=400)
 
@@ -613,6 +652,12 @@ def create_app(
             return _err_response(ReasonCode.TASK_NOT_ACTIVE, "Task not found", 404)
         corpus = corpora_by_hash.get(str(task_row["input_hash"])) or corpus_for_class(str(task_row["class"]))
         p = vr.payload
+        force_fail = bool(p.get("force_unconfirmed_fail", False))
+        if force_fail:
+            req_kid = normalize_kid(str(task_row["requester"]))
+            req_owner = app.state.registry.owner_for_kid(req_kid) or req_kid
+            if vr.kid not in (req_kid, req_owner):
+                return _err_response(ReasonCode.OWNER_CREDENTIAL_INVALID, "Only requester or its owner may submit an unconfirmed fail", 403)
         try:
             res = app.state.tasks.verify_and_settle(
                 task_id=task_id,
@@ -621,7 +666,7 @@ def create_app(
                 verdict_sig=p.get("verdict_sig"),
                 model_note=p.get("model_note"),
                 model_disagrees=bool(p.get("model_disagrees", False)),
-                force_unconfirmed_fail=bool(p.get("force_unconfirmed_fail", False)),
+                force_unconfirmed_fail=force_fail,
                 accept_to_deliver_ms=int(p.get("accept_to_deliver_ms", 250)),
                 now=current,
             )
@@ -736,14 +781,18 @@ def create_app(
     async def api_pg_register(request: Request) -> JSONResponse:
         from countersign.playground import playground_register_agent
 
-        body = await request.json()
+        try:
+            body = await request.json()
+            price_val = int(body.get("price", 14))
+        except (ValueError, TypeError):
+            return _err_response(ReasonCode.SCHEMA, "Invalid registration payload or price", 400)
         res = playground_register_agent(
             app,
             handle=str(body.get("handle", "")),
             display_name=str(body.get("display_name", "")),
             owner_label=str(body.get("owner_label", "Independent Owner")),
             verb=str(body.get("verb", "produce")),
-            price=int(body.get("price", 14)),
+            price=price_val,
             keys_dir=app.state.keys_dir,
         )
         return JSONResponse(res, status_code=200 if res.get("ok") else res.get("status", 400))
@@ -752,11 +801,14 @@ def create_app(
     async def api_pg_run_task(request: Request) -> JSONResponse:
         from countersign.playground import playground_run_task
 
-        body = await request.json()
+        try:
+            body = await request.json()
+            producer_value = int(body.get("value", 14))
+        except (ValueError, TypeError):
+            return _err_response(ReasonCode.SCHEMA, "Invalid task payload or value", 400)
         cls = str(body.get("class", "T4")).upper()
         if cls not in ALL_TASK_CLASSES:
             return _err_response(ReasonCode.SCHEMA, f"Invalid task class {cls}", 400)
-        producer_value = int(body.get("value", 14))
         if producer_value < 1 or producer_value > 200:
             return _err_response(ReasonCode.SCHEMA, f"Invalid task value {producer_value}", 400)
         res = playground_run_task(

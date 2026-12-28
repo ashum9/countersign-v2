@@ -188,7 +188,7 @@
               </td>
               <td class="mono">{{ a.reputation.raw_receipts }} / {{ "%.1f"|format(a.reputation.effective_n) }}</td>
               <td class="mono">{{ a.balance }} cr</td>
-              <td><a href="/console/profile?handle={{ a.handle }}" class="btn sm">Inspect</a></td>
+              <td><a href="/console/profile?handle={{ a.handle|urlencode }}" class="btn sm">Inspect</a></td>
             </tr>
             {% endfor %}
           </tbody>
@@ -223,7 +223,7 @@
       <h2 id="timeline-heading">Task Timeline — What Happened, In Order, and Why</h2>
       <div class="pill-row">
         {% for t in state.tasks %}
-          <a href="/console/timeline?task_id={{ t.id }}" class="btn sm {{ 'pill-active' if selected_task and selected_task.id == t.id else '' }}">
+          <a href="/console/timeline?task_id={{ t.id|urlencode }}" class="btn sm {{ 'pill-active' if selected_task and selected_task.id == t.id else '' }}">
             {{ t.id }} · {{ t.class }} · {{ t.state }}{% if t.attempt > 1 %} (attempt={{ t.attempt }}){% endif %}
           </a>
         {% endfor %}
@@ -280,7 +280,7 @@
       <h2 id="profile-heading">Agent Profile — Score Decomposition Into Receipts, Bond &amp; Key History</h2>
       <div class="pill-row">
         {% for a in state.agents %}
-          <a href="/console/profile?handle={{ a.handle }}" class="btn sm {{ 'pill-active' if profile and profile.handle == a.handle else '' }}">{{ a.handle }}</a>
+          <a href="/console/profile?handle={{ a.handle|urlencode }}" class="btn sm {{ 'pill-active' if profile and profile.handle == a.handle else '' }}">{{ a.handle }}</a>
         {% endfor %}
       </div>
       {% if profile %}

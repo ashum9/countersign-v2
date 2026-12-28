@@ -418,9 +418,12 @@ def verify_request(
     if not ed25519_verify_raw(pub_bytes, sig_base, sig_bytes):
         return _reject(ReasonCode.BAD_SIGNATURE, 401, "Ed25519 signature verification failed", ignored_headers=ignored)
 
-    # 8. Parse JSON body after crypto verification
+    # 8. Parse JSON body after crypto verification (reject NaN/Infinity per RFC 8785)
+    def _reject_constant(token: str) -> None:
+        raise ValueError(f"Non-finite JSON constant not allowed: {token}")
+
     try:
-        body_obj = json.loads(req.body.decode("utf-8"))
+        body_obj = json.loads(req.body.decode("utf-8"), parse_constant=_reject_constant)
     except Exception as exc:
         return _reject(ReasonCode.SCHEMA, 400, f"Invalid JSON body: {exc}", ignored_headers=ignored)
     if not isinstance(body_obj, dict):
@@ -435,7 +438,10 @@ def verify_request(
         return _reject(ReasonCode.BAD_SIGNATURE, 401, "Body jti does not match Signature-Input nonce", ignored_headers=ignored)
 
     payload = body_obj["body"] if isinstance(body_obj.get("body"), dict) else body_obj
-    epoch = int(body_obj.get("epoch", 0))
+    raw_epoch = body_obj.get("epoch", 0)
+    if isinstance(raw_epoch, bool) or not isinstance(raw_epoch, int) or raw_epoch < 0:
+        return _reject(ReasonCode.SCHEMA, 400, "Body epoch must be a non-negative integer", ignored_headers=ignored)
+    epoch = raw_epoch
 
     # 9. Control epoch check on task-targeted routes
     task_id = req.task_id or payload.get("task_id") or body_obj.get("task_id")

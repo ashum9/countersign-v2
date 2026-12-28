@@ -25,7 +25,4 @@
 - `T3` (`t3_m12`, `t3_m13`): over-broad citation span and duplicated claim pass containment/coverage.
 - `T4` (`t4_m12`): severity label downgrade on an already-cited true CWE finding passes.
 
-## Next Actions
-1. Run full verification (`make verify-all`, `make attacks-weak`, and clean `/tmp` fresh-clone test) and record final verified metrics.
-2. Record 5-minute demo video following `demo/script.md` (with `make demo && make serve` at `http://127.0.0.1:8080/console/network`).
-3. Submit repository + `ONE_PAGER.md` + demo video before 19:00 IST.
+- `make verify-all` (post security-audit hardening): **`75 passed`**, **`34/34` hostile**, **`18/18` attacks + `6/6` fuzz** (`exit 0` real / `exit 2` weak), **`45/49` mutants** (`5/5` controls, `0` FP), `tamper.sh`, `stop.sh` (`0/19`), `witness.sh`, `verify_receipt` (`VALID`).

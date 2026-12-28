@@ -63,10 +63,11 @@ class LedgerService:
         receipt_id: str | None = None,
         now: int | None = None,
         require_funds: bool = True,
+        commit: bool = True,
     ) -> list[dict[str, Any]]:
         """Execute a balanced two-row double-entry credit transfer."""
-        if amount < 0:
-            raise ValueError("Transfer amount must be non-negative")
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+            raise ValueError("Transfer amount must be a non-negative integer")
         if amount == 0:
             return []
 
@@ -94,7 +95,8 @@ class LedgerService:
             "INSERT INTO ledger(ts, task_id, receipt_id, account, delta, memo) VALUES (?, ?, ?, ?, ?, ?)",
             (ts, task_id, receipt_id, to_account, amount, memo),
         )
-        self.conn.commit()
+        if commit:
+            self.conn.commit()
         return [
             {"ts": ts, "task_id": task_id, "receipt_id": receipt_id, "account": from_account, "delta": -amount, "memo": memo},
             {"ts": ts, "task_id": task_id, "receipt_id": receipt_id, "account": to_account, "delta": amount, "memo": memo},
@@ -227,35 +229,53 @@ class LedgerService:
         verifier_price: int,
         now: int | None = None,
     ) -> list[dict[str, Any]]:
-        """Release escrow on verified pass: pay worker (minus network fee), pay verifier, return bond, refund unused escrow."""
+        """Release escrow atomically on verified pass: pay worker (minus fee), pay verifier, return bond, refund unused."""
         escrow_acct = f"escrow:{task_id}"
         moves: list[dict[str, Any]] = []
 
         fee = max(1, int(round(worker_price * NETWORK_FEE))) if worker_price > 0 else 0
         net_worker = max(0, worker_price - fee)
 
-        if net_worker > 0:
-            moves.extend(
-                self.transfer(escrow_acct, worker_account, net_worker, "payout_worker", task_id=task_id, receipt_id=receipt_id, now=now)
-            )
-        if fee > 0:
-            moves.extend(
-                self.transfer(escrow_acct, FEE_NETWORK, fee, "network_fee", task_id=task_id, receipt_id=receipt_id, now=now)
-            )
-        if verifier_price > 0:
-            moves.extend(
-                self.transfer(escrow_acct, verifier_account, verifier_price, "payout_verifier", task_id=task_id, receipt_id=receipt_id, now=now)
-            )
+        try:
+            if net_worker > 0:
+                moves.extend(
+                    self.transfer(escrow_acct, worker_account, net_worker, "payout_worker", task_id=task_id, receipt_id=receipt_id, now=now, commit=False)
+                )
+            if fee > 0:
+                moves.extend(
+                    self.transfer(escrow_acct, FEE_NETWORK, fee, "network_fee", task_id=task_id, receipt_id=receipt_id, now=now, commit=False)
+                )
+            if verifier_price > 0:
+                moves.extend(
+                    self.transfer(escrow_acct, verifier_account, verifier_price, "payout_verifier", task_id=task_id, receipt_id=receipt_id, now=now, commit=False)
+                )
 
-        # Return worker bond in full on pass
-        moves.extend(self.return_bond(task_id, attempt, worker_account, receipt_id=receipt_id, now=now))
+            # Return worker bond in full on pass
+            row = self.conn.execute(
+                "SELECT * FROM bonds WHERE task_id = ? AND attempt = ?",
+                (task_id, attempt),
+            ).fetchone()
+            if row is not None and row["state"] == "held":
+                amt = int(row["amount"])
+                if amt > 0:
+                    moves.extend(
+                        self.transfer(f"bond:{task_id}:{attempt}", worker_account, amt, "bond_return", task_id=task_id, receipt_id=receipt_id, now=now, commit=False)
+                    )
+                self.conn.execute(
+                    "UPDATE bonds SET state = 'returned', receipt_id = COALESCE(?, receipt_id) WHERE id = ?",
+                    (receipt_id, row["id"]),
+                )
 
-        # Refund any unspent escrow remainder to requester
-        leftover = self.balance(escrow_acct)
-        if leftover > 0:
-            moves.extend(
-                self.transfer(escrow_acct, requester_account, leftover, "escrow_change", task_id=task_id, receipt_id=receipt_id, now=now)
-            )
+            # Refund any unspent escrow remainder to requester
+            leftover = self.balance(escrow_acct)
+            if leftover > 0:
+                moves.extend(
+                    self.transfer(escrow_acct, requester_account, leftover, "escrow_change", task_id=task_id, receipt_id=receipt_id, now=now, commit=False)
+                )
+            self.conn.commit()
+        except Exception:
+            self.conn.rollback()
+            raise
         return moves
 
     def pay_audit_bounty(

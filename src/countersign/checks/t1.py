@@ -181,7 +181,9 @@ def check_t1(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
         or not required.issubset(artifact.keys())
         or artifact.get("class") != "T1"
         or not isinstance(artifact.get("row_count"), int)
+        or isinstance(artifact.get("row_count"), bool)
         or not isinstance(artifact.get("grand_total_cents"), int)
+        or isinstance(artifact.get("grand_total_cents"), bool)
         or not isinstance(artifact.get("vendor_totals_cents"), dict)
         or not isinstance(artifact.get("duplicate_ids"), list)
         or not isinstance(artifact.get("top_anomalies"), list)

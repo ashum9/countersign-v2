@@ -203,6 +203,7 @@ def check_t4(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
         or not isinstance(artifact.get("package_name"), str)
         or not isinstance(artifact.get("safe_to_install"), bool)
         or not isinstance(artifact.get("finding_count"), int)
+        or isinstance(artifact.get("finding_count"), bool)
         or not isinstance(artifact.get("findings"), list)
     ):
         return False, [ReasonCode.SCHEMA.value], checks_run, {"error": "schema validation failed"}
@@ -234,7 +235,7 @@ def check_t4(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
             codes.append(ReasonCode.CITATION_UNRESOLVED.value)
             continue
         file_lines = files[c_file].splitlines()
-        if not isinstance(c_line, int) or c_line < 1 or c_line > len(file_lines):
+        if not isinstance(c_line, int) or isinstance(c_line, bool) or c_line < 1 or c_line > len(file_lines):
             codes.append(ReasonCode.CITATION_UNRESOLVED.value)
             continue
         if c_file != str(item["file"]) or c_line != item["line"] or not c_snip or c_snip not in file_lines[c_line - 1]:

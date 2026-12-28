@@ -122,7 +122,11 @@ def check_t3(corpus: dict[str, Any], artifact: dict[str, Any]) -> tuple[bool, li
             codes.append(ReasonCode.CITATION_UNRESOLVED.value)
             continue
         doc_text = docs[doc_id]
-        if not isinstance(start, int) or not isinstance(end, int) or start < 0 or end <= start or end > len(doc_text):
+        if (
+            not isinstance(start, int) or isinstance(start, bool)
+            or not isinstance(end, int) or isinstance(end, bool)
+            or start < 0 or end <= start or end > len(doc_text)
+        ):
             codes.append(ReasonCode.CITATION_UNRESOLVED.value)
             continue
         span = doc_text[start:end]

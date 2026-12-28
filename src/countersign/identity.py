@@ -295,6 +295,10 @@ class RegistryService:
         handle = str(card["handle"]).strip()
         if not handle:
             raise RegistryError(ReasonCode.HANDLE_TAKEN, "Handle cannot be empty")
+        if not isinstance(card.get("skills"), list):
+            raise RegistryError(ReasonCode.SCHEMA, "Card skills must be a list")
+        if isinstance(card.get("version"), bool) or not isinstance(card.get("version"), int) or int(card["version"]) < 1:
+            raise RegistryError(ReasonCode.SCHEMA, "Card version must be a positive integer")
 
         # Handle pinning & lookalike protection: handle cannot be re-pointed
         target_skel = handle_skeleton(handle)
@@ -327,10 +331,11 @@ class RegistryService:
                 self.conn.commit()
                 return self.get_agent_by_handle(row["handle"], now=current)
 
-        # Also prevent claiming a historically retired handle
-        hist_row = self.conn.execute("SELECT handle FROM key_history WHERE handle = ?", (handle,)).fetchone()
-        if hist_row is not None:
-            raise RegistryError(ReasonCode.HANDLE_TAKEN, f"Handle {handle!r} exists in key history")
+        # Also prevent claiming a historically retired handle (including lookalike homoglyphs)
+        hist_rows = self.conn.execute("SELECT handle FROM key_history").fetchall()
+        for hr in hist_rows:
+            if hr["handle"] == handle or handle_skeleton(str(hr["handle"])) == target_skel:
+                raise RegistryError(ReasonCode.HANDLE_TAKEN, f"Handle {handle!r} exists in key history")
 
         # Prevent key reuse across distinct handles
         key_row = self.conn.execute("SELECT handle FROM key_history WHERE kid = ?", (agent_kid,)).fetchone()
@@ -421,20 +426,27 @@ class RegistryService:
         if self.is_revoked(old_kid, now=current):
             raise RegistryError(ReasonCode.REVOKED_KEY, "Old key is already revoked")
 
-        # Ensure owner binding permits rotation
+        # Ensure owner binding permits rotation for THIS SPECIFIC HANDLE (never another handle of same owner!)
         cred_row = self.conn.execute(
             """
             SELECT issuer, claims FROM credentials
             WHERE typ = 'owner_binding' AND issuer = ?
+              AND subject IN (SELECT kid FROM key_history WHERE handle = ?)
             ORDER BY iat DESC LIMIT 1
             """,
-            (agent["owner_kid"],),
+            (agent["owner_kid"], handle),
         ).fetchone()
         if cred_row is None:
             raise RegistryError(ReasonCode.OWNER_CREDENTIAL_INVALID, "Missing owner credential for handle")
         claims = json.loads(cred_row["claims"])
         if not claims.get("may_rotate", False):
             raise RegistryError(ReasonCode.OWNER_CREDENTIAL_INVALID, "Owner credential forbids rotation")
+
+        # Validate integer fields strictly (reject bools / malformed strings cleanly)
+        for int_field in ("seq", "iat", "effective_after"):
+            v = statement.get(int_field)
+            if isinstance(v, bool) or not isinstance(v, int):
+                raise RegistryError(ReasonCode.BAD_SIGNATURE, f"Rotation field {int_field!r} must be an integer")
 
         # Check active chain tip — prevent forking the key history
         tip = self.conn.execute(
@@ -617,7 +629,7 @@ class RegistryService:
         cred_id = f"rev_{sha256_prefixed(jcs_bytes(body))[7:23]}"
         self.conn.execute(
             """
-            INSERT INTO credentials(id, typ, issuer, subject, claims, sig, iat, not_after)
+            INSERT OR REPLACE INTO credentials(id, typ, issuer, subject, claims, sig, iat, not_after)
             VALUES (?, 'revoke', ?, ?, ?, ?, ?, NULL)
             """,
             (cred_id, owner_kp.kid, kid, jcs_str(claims), sig, current),
