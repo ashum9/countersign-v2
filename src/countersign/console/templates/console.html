@@ -222,6 +222,50 @@
               <button type="button" id="run-task-btn" class="btn primary">Dispatch Mission →</button>
             </div>
 
+            <!-- Animated Teamwork Protocol Stage (3-Owner Handshake + Bond Lock + Failover) -->
+            <div id="teamwork-stage" class="anim-stage" aria-live="polite">
+              <div class="anim-stage-head">
+                <div class="anim-stage-caption">
+                  <span id="tw-status-badge" class="badge accent">3-OWNER PROTOCOL</span>
+                  <span id="tw-caption-text">Dispatch a mission above or preview the 3-owner handshake, 80% bond lock &amp; slash failover.</span>
+                </div>
+                <div class="anim-stage-actions">
+                  <button type="button" class="btn sm" id="tw-preview-honest">Play Honest Flow</button>
+                  <button type="button" class="btn sm warn" id="tw-preview-slash">Play Slash + Failover</button>
+                </div>
+              </div>
+              <div class="tw-track-wrap" id="tw-track-wrap">
+                <div class="tw-rail-line" aria-hidden="true"></div>
+                <div id="tw-packet" class="anim-packet" aria-hidden="true">RFC 9421</div>
+                <div class="tw-bus">
+                  <div class="tw-node" id="tw-node-coord" data-state="idle">
+                    <span class="tw-node-role">Owner A · Requester</span>
+                    <span class="tw-node-name">coordinator-1</span>
+                    <span class="tw-node-sub">Discover &amp; Lease</span>
+                    <span class="tw-node-pill" id="tw-pill-coord">Ready</span>
+                  </div>
+                  <div class="tw-node" id="tw-node-worker" data-state="idle">
+                    <span class="tw-node-role">Owner B/D · Worker</span>
+                    <span class="tw-node-name" id="tw-worker-name">producer-1</span>
+                    <span class="tw-node-sub" id="tw-worker-sub">80% Bond Lock</span>
+                    <span class="tw-node-pill" id="tw-pill-worker">Standby</span>
+                  </div>
+                  <div class="tw-node" id="tw-node-verifier" data-state="idle">
+                    <span class="tw-node-role">Owner C · Verifier</span>
+                    <span class="tw-node-name">verifier-1</span>
+                    <span class="tw-node-sub">Deterministic Check</span>
+                    <span class="tw-node-pill" id="tw-pill-verifier">Idle</span>
+                  </div>
+                  <div class="tw-node" id="tw-node-vault" data-state="idle">
+                    <span class="tw-node-role">Log &amp; Settlement</span>
+                    <span class="tw-node-name" id="tw-vault-name">3-Owner Receipt</span>
+                    <span class="tw-node-sub" id="tw-vault-sub">RFC 9162 + pool:insurance</span>
+                    <span class="tw-node-pill" id="tw-pill-vault">sum=0</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Live Animated Mission Theater (plays real signed steps without page reload) -->
             <div id="mission-theater" class="theater" hidden>
               <div class="theater-head">
@@ -612,6 +656,58 @@
           </div>
           <span class="badge bad">18 Variants + 6 Fuzz</span>
         </div>
+        <!-- Animated Live Attack Defense Pipeline -->
+        <div id="attack-defense-stage" class="anim-stage defense-stage" aria-live="polite">
+          <div class="anim-stage-head">
+            <div class="anim-stage-caption">
+              <span id="def-status-badge" class="badge ok">SHIELD ARMED</span>
+              <span id="def-caption-text">Click any attack below to watch the live RFC 9421 request collide with its exact cryptographic gate.</span>
+            </div>
+            <div class="anim-stage-actions">
+              <button type="button" class="btn sm" id="def-sweep-btn">Play 3-Attack Sweep</button>
+            </div>
+          </div>
+          <div class="defense-lane" id="defense-lane">
+            <div id="def-packet" class="anim-packet tone-bad" aria-hidden="true">ATTACK</div>
+            <div class="def-gate source" id="def-node-src" data-state="idle">
+              <span class="def-gate-idx">Adversary</span>
+              <span class="def-gate-title" id="def-src-title">Inbound Attack</span>
+              <span class="def-gate-sub" id="def-src-sub">Real HTTP + Ed25519</span>
+              <span class="def-gate-stamp" id="def-src-stamp">Awaiting trigger</span>
+            </div>
+            <div class="def-gate" id="def-gate-1" data-state="idle">
+              <span class="def-gate-idx">Gate 1 · Transport</span>
+              <span class="def-gate-title">RFC 9421 &amp; Nonce</span>
+              <span class="def-gate-sub">I1 Replay · I2 Re-point</span>
+              <span class="def-gate-stamp" id="def-stamp-1">Armed</span>
+            </div>
+            <div class="def-gate" id="def-gate-2" data-state="idle">
+              <span class="def-gate-idx">Gate 2 · Identity</span>
+              <span class="def-gate-title">Handle &amp; Owner Pin</span>
+              <span class="def-gate-sub">I3 · I5 · I6 Quarantine</span>
+              <span class="def-gate-stamp" id="def-stamp-2">Armed</span>
+            </div>
+            <div class="def-gate" id="def-gate-3" data-state="idle">
+              <span class="def-gate-idx">Gate 3 · Verifier</span>
+              <span class="def-gate-title">AST Check &amp; Wt 0.0</span>
+              <span class="def-gate-sub">W5 Sabotage · R1/R4</span>
+              <span class="def-gate-stamp" id="def-stamp-3">Armed</span>
+            </div>
+            <div class="def-gate" id="def-gate-4" data-state="idle">
+              <span class="def-gate-idx">Gate 4 · Gateway</span>
+              <span class="def-gate-title">Lease &amp; Scope Wall</span>
+              <span class="def-gate-sub">H04 Prompt Exfil</span>
+              <span class="def-gate-stamp" id="def-stamp-4">Armed</span>
+            </div>
+            <div class="def-gate core" id="def-node-core" data-state="safe">
+              <span class="def-gate-idx">Protected Core</span>
+              <span class="def-gate-title">Ledger &amp; Log</span>
+              <span class="def-gate-sub">sum=0 · 0 Breaches</span>
+              <span class="def-gate-stamp" id="def-core-stamp">Intact ✓</span>
+            </div>
+          </div>
+        </div>
+
         <div class="attack-grid">
           <div class="action-card">
             <div><h4>I3 · Handle Hijack</h4><p>Rogue Ed25519 key attempts to overwrite pinned handle <code>producer-1</code>.</p></div>
@@ -729,6 +825,73 @@
           <div class="done">2 · Payload-Hash Approval</div>
           <div class="{{ 'done' if verify.ok else 'bad' }}" id="step-chain-status">3 · SHA-256 Chain {{ 'Valid' if verify.ok else 'Tampered' }}</div>
           <div class="{{ 'done' if verify.cosigned else '' }}" id="step-cosign-status">4 · Witness {{ 'Cosigned' if verify.cosigned else 'Pending' }}</div>
+        </div>
+
+        <!-- Animated Human Control Stage: 20-Step Lease Cutoff + Hold-to-Stop + SHA-256 Chain -->
+        <div id="human-control-stage" class="control-stage-grid" aria-live="polite">
+          <div class="ctrl-panel">
+            <div class="ctrl-panel-head">
+              <div>
+                <p class="kicker">Live Gateway Lease Cutoff</p>
+                <h3 class="ctrl-panel-title">20-Step Tool-Call Conveyor &amp; Epoch Kill Switch</h3>
+              </div>
+              <button type="button" id="hold-stop-trigger" class="hold-stop-btn" title="Press and hold 1s to fire live Gateway Emergency Stop">
+                <span class="hold-stop-fill" aria-hidden="true"></span>
+                <span class="hold-stop-label" id="hold-stop-label">Hold 1s to Kill Lease</span>
+              </button>
+            </div>
+            <div class="conveyor-wrap" id="stop-conveyor" aria-label="20-step gateway lease execution conveyor">
+              <div class="step-cell" data-step="1" data-step-state="idle">1</div>
+              <div class="gw-barrier" id="gw-barrier" data-revoked="false">GATE · ep=1</div>
+              <div class="step-cell" data-step="2" data-step-state="idle">2</div>
+              <div class="step-cell" data-step="3" data-step-state="idle">3</div>
+              <div class="step-cell" data-step="4" data-step-state="idle">4</div>
+              <div class="step-cell" data-step="5" data-step-state="idle">5</div>
+              <div class="step-cell" data-step="6" data-step-state="idle">6</div>
+              <div class="step-cell" data-step="7" data-step-state="idle">7</div>
+              <div class="step-cell" data-step="8" data-step-state="idle">8</div>
+              <div class="step-cell" data-step="9" data-step-state="idle">9</div>
+              <div class="step-cell" data-step="10" data-step-state="idle">10</div>
+              <div class="step-cell" data-step="11" data-step-state="idle">11</div>
+              <div class="step-cell" data-step="12" data-step-state="idle">12</div>
+              <div class="step-cell" data-step="13" data-step-state="idle">13</div>
+              <div class="step-cell" data-step="14" data-step-state="idle">14</div>
+              <div class="step-cell" data-step="15" data-step-state="idle">15</div>
+              <div class="step-cell" data-step="16" data-step-state="idle">16</div>
+              <div class="step-cell" data-step="17" data-step-state="idle">17</div>
+              <div class="step-cell" data-step="18" data-step-state="idle">18</div>
+              <div class="step-cell" data-step="19" data-step-state="idle">19</div>
+              <div class="step-cell" data-step="20" data-step-state="idle">20</div>
+            </div>
+            <div class="conveyor-meta">
+              <span id="stop-conveyor-status">Standby · Hold button above or click Run 20-Step Kill Switch below.</span>
+              <span id="stop-bond-pill" class="chip muted">Bond: Standby</span>
+            </div>
+          </div>
+
+          <div class="ctrl-panel">
+            <div class="ctrl-panel-head">
+              <div>
+                <p class="kicker">Tamper-Evident Log</p>
+                <h3 class="ctrl-panel-title">SHA-256 Hash Chain &amp; Witness Seal</h3>
+              </div>
+              <span id="witness-seal-pill" class="witness-seal" data-sealed="{{ 'true' if verify.cosigned else 'false' }}">
+                {{ 'Witness Cosigned ✓' if verify.cosigned else 'Witness Pending' }}
+              </span>
+            </div>
+            <div class="chain-strip" id="chain-strip">
+              <div class="chain-block" data-chain-idx="0" data-chain-state="{{ 'verified' if verify.ok else 'verified' }}"><strong>#1</strong>genesis</div>
+              <div class="chain-block" data-chain-idx="1" data-chain-state="{{ 'verified' if verify.ok else 'verified' }}"><strong>#8</strong>register</div>
+              <div class="chain-block" data-chain-idx="2" data-chain-state="{{ 'verified' if verify.ok else 'tampered' }}"><strong>#16</strong>receipt</div>
+              <div class="chain-block" data-chain-idx="3" data-chain-state="{{ 'verified' if verify.ok else 'broken' }}"><strong>#27</strong>receipt</div>
+              <div class="chain-block" data-chain-idx="4" data-chain-state="{{ 'verified' if verify.ok else 'broken' }}"><strong>#38</strong>receipt</div>
+              <div class="chain-block" data-chain-idx="5" data-chain-state="{{ 'cosigned' if verify.cosigned else ('verified' if verify.ok else 'broken') }}"><strong>#{{ verify.tree_size }}</strong>head</div>
+            </div>
+            <div class="conveyor-meta">
+              <span id="chain-stage-status">{{ 'Hash chain intact across ' ~ verify.tree_size ~ ' signed events.' if verify.ok else 'TAMPER DETECTED at seq=' ~ verify.first_bad_seq ~ '!' }}</span>
+              <span id="chain-root-badge" class="chip {{ 'ok' if verify.ok else 'bad' }}">{{ 'CHAIN VALID' if verify.ok else 'TAMPERED' }}</span>
+            </div>
+          </div>
         </div>
 
         <div class="controls-grid" style="margin-bottom: 1rem;">

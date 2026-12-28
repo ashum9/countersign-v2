@@ -43,9 +43,10 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
                 assert '<dialog id="register-dialog"' in html
                 assert 'role="dialog"' not in html and 'aria-modal=' not in html
 
-            # Network screen includes interactive SVG topology, social feed, theater, inspector sheet & T4 task launcher
+            # Network screen includes interactive SVG topology, teamwork stage, social feed, theater, inspector sheet & T4 task launcher
             net_html = client.get("/console/network").text
             assert 'id="trust-network-svg"' in net_html
+            assert 'id="teamwork-stage"' in net_html
             assert 'id="social-feed-list"' in net_html
             assert 'id="mission-theater"' in net_html
             assert 'id="inspector-sheet"' in net_html
@@ -75,16 +76,40 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
             assert "Discovery Plan" in tl_html
             assert "producer-1" in tl_html
 
-            # Security screen includes T4 economics row & live attack lab buttons
+            # Security screen includes animated defense pipeline, T4 economics row & live attack lab buttons
             sec_html = client.get("/console/security").text
+            assert 'id="attack-defense-stage"' in sec_html
             assert "skill_audit.v1" in sec_html
             assert 'data-attack-kind="bad_work_t4"' in sec_html
 
-            # Verify offline CSS & JS assets serve cleanly with zero external URLs
+            # Controls screen includes animated 20-step kill switch conveyor, hold-to-stop & hash chain
+            ctrl_html = client.get("/console/controls").text
+            assert 'id="human-control-stage"' in ctrl_html
+            assert 'id="hold-stop-trigger"' in ctrl_html
+            assert 'id="stop-conveyor"' in ctrl_html
+            assert 'id="chain-strip"' in ctrl_html
+
+            # Verify offline CSS & JS assets serve cleanly with zero external URLs and no `transition: all`
             css = client.get("/static/console.css")
-            assert css.status_code == 200 and "--accent" in css.text and "[hidden]" in css.text and "https://" not in css.text
+            assert (
+                css.status_code == 200
+                and "--accent" in css.text
+                and "--ease-in-out" in css.text
+                and "[hidden]" in css.text
+                and "transition: all" not in css.text
+                and "https://" not in css.text
+            )
             js = client.get("/static/console.js")
-            assert js.status_code == 200 and "renderNetworkGraph" in js.text and "renderSocialFeed" in js.text and "pb.head?.tree_size" in js.text and "https://" not in js.text
+            assert (
+                js.status_code == 200
+                and "renderNetworkGraph" in js.text
+                and "renderSocialFeed" in js.text
+                and "playTeamworkAnimation" in js.text
+                and "playAttackDefenseAnimation" in js.text
+                and "playStopConveyorAnimation" in js.text
+                and "pb.head?.tree_size" in js.text
+                and "https://" not in js.text
+            )
     finally:
         app.state.conn.close()
 

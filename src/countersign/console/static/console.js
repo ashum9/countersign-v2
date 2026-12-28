@@ -163,14 +163,27 @@
     const verifiedAgents = allAgents.filter((a) => a.origin === 'local');
     const quarantinedCount = allAgents.length - verifiedAgents.length;
 
+    const pulseText = (el, nextText) => {
+      if (!el) return;
+      if (el.textContent !== nextText) {
+        el.textContent = nextText;
+        if (!reducedMotion.matches) {
+          el.classList.remove('kpi-pulse');
+          void el.offsetWidth;
+          el.classList.add('kpi-pulse');
+          setTimeout(() => el.classList.remove('kpi-pulse'), 240);
+        }
+      }
+    };
+
     const agEl = document.getElementById('kpi-agents-count');
-    if (agEl) agEl.textContent = String(verifiedAgents.length);
+    pulseText(agEl, String(verifiedAgents.length));
     const tkEl = document.getElementById('kpi-tasks-sub');
     if (tkEl) {
       tkEl.textContent = `${(st.tasks || []).length} missions · ${(st.receipts || []).length} receipts${quarantinedCount ? ` · ${quarantinedCount} quarantined` : ''}`;
     }
     const plEl = document.getElementById('kpi-pool-balance');
-    if (plEl) plEl.textContent = `${st.pool_insurance || 0} cr`;
+    pulseText(plEl, `${st.pool_insurance || 0} cr`);
     const lbEl = document.getElementById('kpi-ledger-badge');
     if (lbEl) {
       lbEl.className = `kpi-badge ${st.ledger_sum === 0 ? 'ok' : 'bad'}`;
@@ -499,7 +512,9 @@
       return;
     }
 
-    const cards = filtered.map((item) => {
+    const cards = filtered.map((item, idx) => {
+      const enterCls = idx < 4 ? ' feed-enter' : '';
+      const enterStyle = idx < 4 ? `animation-delay:${idx * 45}ms;` : '';
       if (item.type === 'receipt') {
         const r = item.data;
         const meta = MISSION_META[r.class] || { title: r.class, check: r.class, badge: 'accent' };
@@ -561,7 +576,7 @@
         const certBtn = h('button', { type: 'button', class: 'btn sm', text: 'Certificate & Merkle Proof' });
         certBtn.addEventListener('click', () => openReceiptCertificate(r.id));
 
-        return h('article', { class: `feed-card ${isPass ? '' : 'feed-slash'}` }, [
+        return h('article', { class: `feed-card ${isPass ? '' : 'feed-slash'}${enterCls}`, style: enterStyle }, [
           h('div', { class: 'feed-top' }, [
             h('div', { class: 'feed-author' }, [
               h('div', { class: `avatar ${avClass}`, text: initials(r.worker_handle || 'AG') }),
@@ -591,7 +606,7 @@
       const actorAgent = agentsByKid.get(ev.actor);
       const actorLabel = actorAgent ? `${actorAgent.handle} (${actorAgent.owner_label})` : (ev.actor === 'unknown' ? 'Unauthenticated Caller' : 'Untrusted Key');
 
-      return h('article', { class: 'feed-card feed-alert' }, [
+      return h('article', { class: `feed-card feed-alert${enterCls}`, style: enterStyle }, [
         h('div', { class: 'feed-top' }, [
           h('div', { class: 'feed-author' }, [
             h('div', { class: 'avatar role-alert', text: 'SEC' }),
@@ -1194,6 +1209,450 @@
     }
   }
 
+  // =========================================================================
+  // COMPOSITOR-ONLY ANIMATION CONTROLLERS (/animate — WAAPI + CSS Transitions)
+  // =========================================================================
+
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let twRunId = 0;
+  let defRunId = 0;
+  let stopRunId = 0;
+
+  function flyPacket(packetEl, containerEl, fromEl, toEl, { label = '', tone = 'blue', duration = 420, deflect = false } = {}) {
+    if (!packetEl || !containerEl || !fromEl || !toEl) return Promise.resolve();
+    if (packetEl._anim) {
+      try { packetEl._anim.cancel(); } catch (_e) {}
+    }
+    packetEl.textContent = label;
+    packetEl.className = `anim-packet${tone === 'ok' ? ' tone-ok' : tone === 'warn' ? ' tone-warn' : tone === 'bad' ? ' tone-bad' : ''}`;
+    if (reducedMotion.matches) {
+      packetEl.style.opacity = '0';
+      return sleep(90);
+    }
+    const cr = containerEl.getBoundingClientRect();
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    if (!cr.width || !fr.width || !tr.width) return sleep(90);
+
+    const pw = Math.max(packetEl.offsetWidth || 72, 64);
+    const x0 = (fr.left - cr.left) + (fr.width / 2) - (pw / 2);
+    const y0 = (fr.top - cr.top) + (fr.height / 2) - (cr.height / 2);
+    const x1 = (tr.left - cr.left) + (tr.width / 2) - (pw / 2);
+    const y1 = (tr.top - cr.top) + (tr.height / 2) - (cr.height / 2);
+
+    const keyframes = deflect
+      ? [
+          { transform: `translate3d(${x0}px, ${y0}px, 0) scale(0.95)`, opacity: 0 },
+          { transform: `translate3d(${x0}px, ${y0}px, 0) scale(1)`, opacity: 1, offset: 0.14 },
+          { transform: `translate3d(${x1}px, ${y1}px, 0) scale(1.03)`, opacity: 1, offset: 0.68 },
+          { transform: `translate3d(${x1 - 16}px, ${y1 + 26}px, 0) scale(0.92)`, opacity: 0 },
+        ]
+      : [
+          { transform: `translate3d(${x0}px, ${y0}px, 0) scale(0.95)`, opacity: 0 },
+          { transform: `translate3d(${x0}px, ${y0}px, 0) scale(1)`, opacity: 1, offset: 0.15 },
+          { transform: `translate3d(${x1}px, ${y1}px, 0) scale(1)`, opacity: 1, offset: 0.85 },
+          { transform: `translate3d(${x1}px, ${y1}px, 0) scale(0.96)`, opacity: 0 },
+        ];
+
+    const anim = packetEl.animate(keyframes, {
+      duration,
+      easing: 'cubic-bezier(0.77, 0, 0.175, 1)',
+      fill: 'forwards',
+    });
+    packetEl._anim = anim;
+    return anim.finished.catch(() => {});
+  }
+
+  // ---- 1. Teamwork 3-Owner Handshake & Bond Flow Animation ----
+  async function playTeamworkAnimation(data) {
+    const stage = document.getElementById('teamwork-stage');
+    if (!stage) return;
+    const runId = ++twRunId;
+    const wrap = document.getElementById('tw-track-wrap');
+    const pkt = document.getElementById('tw-packet');
+    const nCoord = document.getElementById('tw-node-coord');
+    const nWorker = document.getElementById('tw-node-worker');
+    const nVer = document.getElementById('tw-node-verifier');
+    const nVault = document.getElementById('tw-node-vault');
+    const badge = document.getElementById('tw-status-badge');
+    const caption = document.getElementById('tw-caption-text');
+    const workerName = document.getElementById('tw-worker-name');
+    const workerSub = document.getElementById('tw-worker-sub');
+    const vaultName = document.getElementById('tw-vault-name');
+    const pCoord = document.getElementById('tw-pill-coord');
+    const pWorker = document.getElementById('tw-pill-worker');
+    const pVer = document.getElementById('tw-pill-verifier');
+    const pVault = document.getElementById('tw-pill-vault');
+
+    const setState = (el, s) => { if (el) el.setAttribute('data-state', s); };
+    [nCoord, nWorker, nVer, nVault].forEach((n) => setState(n, 'idle'));
+
+    const cls = data.class || 'T4';
+    const prod = data.producer || 'producer-1';
+    const ver = data.verifier || 'verifier-1';
+    const bond = data.bond_credits ?? 11;
+    const sabotaged = Boolean(data.sabotaged);
+    const rec = data.recovery_attempt;
+    const checkName = (MISSION_META[cls] || {}).check || cls;
+
+    if (workerName) workerName.textContent = prod;
+    if (workerSub) workerSub.textContent = `${bond} cr Bond Lock`;
+    if (vaultName) vaultName.textContent = '3-Owner Receipt';
+    if (badge) { badge.className = 'badge accent'; badge.textContent = `LIVE · ${cls}`; }
+    if (caption) caption.textContent = `Step 1/4: coordinator-1 discovers 3 distinct owners and issues signed ${cls} lease to ${prod}.`;
+    setState(nCoord, 'active');
+    if (pCoord) pCoord.textContent = 'Lease Signed';
+    if (pWorker) pWorker.textContent = 'Locking Bond…';
+    if (pVer) pVer.textContent = 'Armed';
+    if (pVault) pVault.textContent = 'Listening';
+
+    await flyPacket(pkt, wrap, nCoord, nWorker, { label: `LEASE · ${bond} cr BOND`, tone: 'blue', duration: 420 });
+    if (runId !== twRunId) return;
+
+    setState(nCoord, 'pass');
+    setState(nWorker, 'active');
+    if (pWorker) pWorker.textContent = `Bond Locked (${bond} cr)`;
+    if (caption) caption.textContent = `Step 2/4: ${prod} locks ${bond} cr (80% bond) and delivers signed ${cls} output to ${ver}.`;
+
+    await flyPacket(pkt, wrap, nWorker, nVer, { label: sabotaged ? 'TAMPERED OUTPUT' : 'SIGNED DELIVERY', tone: sabotaged ? 'warn' : 'blue', duration: 420 });
+    if (runId !== twRunId) return;
+
+    setState(nVer, 'active');
+    if (pVer) pVer.textContent = `Checking ${checkName}`;
+    await sleep(reducedMotion.matches ? 60 : 220);
+    if (runId !== twRunId) return;
+
+    if (!sabotaged) {
+      setState(nWorker, 'pass');
+      setState(nVer, 'pass');
+      if (pVer) pVer.textContent = 'PASS (Deterministic)';
+      if (caption) caption.textContent = `Step 3/4: ${ver} deterministically verifies output — countersigning 3-owner receipt into Merkle log.`;
+      await flyPacket(pkt, wrap, nVer, nVault, { label: 'PASS · 3-OWNER SIG', tone: 'ok', duration: 400 });
+      if (runId !== twRunId) return;
+      setState(nVault, 'pass');
+      if (pWorker) pWorker.textContent = `Bond Returned (${bond} cr)`;
+      if (pVault) pVault.textContent = data.receipt_id ? `${data.receipt_id}` : 'Settled · sum=0';
+      if (badge) { badge.className = 'badge ok'; badge.textContent = 'TEAMWORK SETTLED'; }
+      if (caption) caption.textContent = `Complete: ${prod} paid ${data.value_credits || 14} cr, ${bond} cr bond returned, and receipt sealed in RFC 9162 log.`;
+      return;
+    }
+
+    // Sabotage path: Verifier catches bad work -> Bond slashed to pool:insurance -> Alternate worker auto-recovers
+    setState(nVer, 'slashed');
+    setState(nWorker, 'slashed');
+    if (pVer) pVer.textContent = `CAUGHT (${(data.reason_codes || ['claim_missing'])[0]})`;
+    if (pWorker) pWorker.textContent = `SLASHED -${bond} cr`;
+    if (badge) { badge.className = 'badge bad'; badge.textContent = 'SABOTAGE CAUGHT'; }
+    if (caption) caption.textContent = `Step 3/4: ${ver} caught sabotaged output! Slashing ${bond} cr bond directly to pool:insurance (never requester).`;
+
+    await flyPacket(pkt, wrap, nWorker, nVault, { label: `SLASH ${bond} cr -> pool:insurance`, tone: 'bad', duration: 460 });
+    if (runId !== twRunId) return;
+    setState(nVault, 'slashed');
+    if (vaultName) vaultName.textContent = 'pool:insurance';
+    if (pVault) pVault.textContent = `+${bond} cr Slashed`;
+
+    if (rec) {
+      await sleep(reducedMotion.matches ? 60 : 200);
+      if (runId !== twRunId) return;
+      const altProd = rec.producer || 'producer-2';
+      if (workerName) workerName.textContent = `${altProd} (Alt)`;
+      if (badge) { badge.className = 'badge warn'; badge.textContent = 'AUTO-FAILOVER att=2'; }
+      if (caption) caption.textContent = `Step 4/4: Coordinator auto-recovers via independent alternate ${altProd} on attempt=2.`;
+      await flyPacket(pkt, wrap, nCoord, nWorker, { label: `FAILOVER -> ${altProd}`, tone: 'warn', duration: 380 });
+      if (runId !== twRunId) return;
+      setState(nWorker, 'recovered');
+      if (pWorker) pWorker.textContent = `${altProd} Delivering…`;
+      await flyPacket(pkt, wrap, nWorker, nVer, { label: 'CLEAN RE-DELIVERY', tone: 'ok', duration: 360 });
+      if (runId !== twRunId) return;
+      setState(nVer, 'pass');
+      if (pVer) pVer.textContent = 'att=2 PASS ✓';
+      await flyPacket(pkt, wrap, nVer, nVault, { label: 'RECOVERED RECEIPT', tone: 'ok', duration: 360 });
+      if (runId !== twRunId) return;
+      setState(nWorker, 'pass');
+      setState(nVault, 'recovered');
+      if (pWorker) pWorker.textContent = 'Recovered PASS ✓';
+      if (pVault) pVault.textContent = `pool +${bond} · att=2 PASS`;
+      if (badge) { badge.className = 'badge warn'; badge.textContent = 'SLASHED + RECOVERED'; }
+      if (caption) caption.textContent = `Complete: ${prod} slashed (${bond} cr -> pool:insurance), and ${altProd} settled attempt=2 cleanly!`;
+    }
+  }
+
+  // ---- 2. Live Attack Defense Shield Pipeline Animation ----
+  const ATTACK_GATE_MAP = {
+    impersonation_replay: { gate: 1, title: 'I1 · Nonce Replay', pkt: 'REPLAYED SIG', fallbackCode: 'replay_detected' },
+    impersonation_handle: { gate: 2, title: 'I3 · Handle Hijack', pkt: 'ROGUE HANDLE', fallbackCode: 'handle_taken' },
+    impersonation_rotation: { gate: 2, title: 'I5 · Forged Rotation', pkt: 'UNCOUNTERSIGNED ROT', fallbackCode: 'rotation_not_countersigned' },
+    foreign_a2a: { gate: 2, title: 'I6 · Foreign $1 Bot', pkt: 'FOREIGN A2A CARD', fallbackCode: 'unverified_card' },
+    fake_reviews: { gate: 3, title: 'R1/R4 · 25 Fake Reviews', pkt: '25x 5★ SPAM', fallbackCode: 'weight=0.0' },
+    bad_work_t4: { gate: 3, title: 'W5 · Backdoored Skill', pkt: 'RUBBER-STAMP AST', fallbackCode: 'claim_missing' },
+    prompt_injection: { gate: 4, title: 'H04 · Prompt Exfil', pkt: 'POST evil.example', fallbackCode: 'scope_denied' },
+  };
+
+  async function playAttackDefenseAnimation(kind, result = {}) {
+    const stage = document.getElementById('attack-defense-stage');
+    if (!stage) return;
+    const runId = ++defRunId;
+    const lane = document.getElementById('defense-lane');
+    const pkt = document.getElementById('def-packet');
+    const src = document.getElementById('def-node-src');
+    const core = document.getElementById('def-node-core');
+    const badge = document.getElementById('def-status-badge');
+    const caption = document.getElementById('def-caption-text');
+    const srcTitle = document.getElementById('def-src-title');
+    const srcStamp = document.getElementById('def-src-stamp');
+    const coreStamp = document.getElementById('def-core-stamp');
+
+    const meta = ATTACK_GATE_MAP[kind] || { gate: 1, title: kind, pkt: 'ATTACK PAYLOAD', fallbackCode: 'rejected' };
+    const code = result.reason_code || meta.fallbackCode;
+
+    for (let i = 1; i <= 4; i++) {
+      const g = document.getElementById(`def-gate-${i}`);
+      const st = document.getElementById(`def-stamp-${i}`);
+      if (g) g.setAttribute('data-state', 'idle');
+      if (st) st.textContent = 'Armed';
+    }
+    if (srcTitle) srcTitle.textContent = meta.title;
+    if (srcStamp) srcStamp.textContent = 'Firing payload…';
+    if (badge) { badge.className = 'badge warn'; badge.textContent = `INTERCEPTING · ${meta.title}`; }
+    if (caption) caption.textContent = `Inbound ${meta.title} entering single verification path…`;
+
+    let prev = src;
+    for (let i = 1; i <= meta.gate; i++) {
+      const targetGate = document.getElementById(`def-gate-${i}`);
+      const targetStamp = document.getElementById(`def-stamp-${i}`);
+      const isBlockingGate = i === meta.gate;
+      await flyPacket(pkt, lane, prev, targetGate, {
+        label: meta.pkt,
+        tone: 'bad',
+        duration: isBlockingGate ? 420 : 240,
+        deflect: isBlockingGate,
+      });
+      if (runId !== defRunId) return;
+      if (isBlockingGate) {
+        if (targetGate) targetGate.setAttribute('data-state', 'blocked');
+        if (targetStamp) targetStamp.textContent = `BLOCKED · ${code}`;
+      } else {
+        if (targetGate) targetGate.setAttribute('data-state', 'passed');
+        if (targetStamp) targetStamp.textContent = 'Checked →';
+      }
+      prev = targetGate;
+    }
+
+    if (srcStamp) srcStamp.textContent = 'Deflected ✕';
+    if (core) core.setAttribute('data-state', 'safe');
+    if (coreStamp) coreStamp.textContent = 'Protected · 0 Breaches';
+    if (badge) { badge.className = 'badge ok'; badge.textContent = `BLOCKED · ${code}`; }
+    if (caption) caption.textContent = `${meta.title} stopped at Gate ${meta.gate} with reason_code=${code}. ${result.detail || 'Zero ledger or trust mutation.'}`;
+  }
+
+  async function refreshSecurityTelemetryRow() {
+    const tbody = document.getElementById('security-events-body');
+    const [{ data: st }, { data: ver }] = await Promise.all([
+      apiJson('/console/state'),
+      apiJson('/console/verify'),
+    ]);
+    if (ver) updateHeaderBadges(ver);
+    if (!st || !st.ok) return;
+    const plEl = document.getElementById('kpi-pool-balance');
+    if (plEl) plEl.textContent = `${st.pool_insurance || 0} cr`;
+    const agEl = document.getElementById('kpi-agents-count');
+    const verifiedAgents = (st.agents || []).filter((a) => a.origin === 'local');
+    if (agEl) agEl.textContent = String(verifiedAgents.length);
+    if (tbody) {
+      const rows = (st.security || []).map((ev) => {
+        const isBad = String(ev.kind).includes('rejected') || String(ev.kind).includes('refused') || String(ev.kind).includes('cancelled');
+        return h('tr', {}, [
+          h('td', { class: 'mono', text: String(ev.seq) }),
+          h('td', {}, [h('span', { class: `badge ${isBad ? 'bad' : 'warn'}`, text: ev.kind })]),
+          h('td', { class: 'mono', text: String(ev.actor || '').slice(0, 14) }),
+          h('td', { class: 'payload-cell' }, [h('code', { text: String(ev.payload || '') })]),
+        ]);
+      });
+      tbody.replaceChildren(...rows);
+    }
+  }
+
+  // ---- 3. Human Control Animations (20-Step Lease Cutoff + Hold-to-Stop + Hash Chain) ----
+  async function playStopConveyorAnimation(data) {
+    const conveyor = document.getElementById('stop-conveyor');
+    if (!conveyor) return;
+    const runId = ++stopRunId;
+    const barrier = document.getElementById('gw-barrier');
+    const statusEl = document.getElementById('stop-conveyor-status');
+    const bondPill = document.getElementById('stop-bond-pill');
+    const cells = Array.from(conveyor.querySelectorAll('.step-cell'));
+
+    cells.forEach((c) => c.setAttribute('data-step-state', 'idle'));
+    if (barrier) { barrier.setAttribute('data-revoked', 'false'); barrier.textContent = 'GATE · ep=1'; }
+    if (bondPill) { bondPill.className = 'chip accent'; bondPill.textContent = 'Bond Locked (11 cr)'; }
+    if (statusEl) statusEl.textContent = 'Step 1/20 executing under valid lease (epoch=1)…';
+
+    await sleep(reducedMotion.matches ? 40 : 140);
+    if (runId !== stopRunId) return;
+    if (cells[0]) cells[0].setAttribute('data-step-state', 'exec');
+
+    await sleep(reducedMotion.matches ? 50 : 200);
+    if (runId !== stopRunId) return;
+    if (barrier) { barrier.setAttribute('data-revoked', 'true'); barrier.textContent = 'REVOKED · ep=2'; }
+    if (statusEl) statusEl.textContent = 'HUMAN STOP FIRED -> Lease revoked & epoch bumped 1 -> 2. Refusing remaining 19 calls…';
+
+    for (let i = 1; i < cells.length; i++) {
+      if (runId !== stopRunId) return;
+      cells[i].setAttribute('data-step-state', 'refused');
+      if (!reducedMotion.matches) await sleep(22);
+    }
+
+    const afterCount = data.executed_after_stop ?? 0;
+    const codes = (data.refusal_codes || ['lease_revoked', 'stale_epoch']).join(', ');
+    if (statusEl) statusEl.textContent = `Gateway enforced stop: ${data.executed_before_stop ?? 1} executed before stop · ${afterCount}/19 after (${codes}).`;
+    if (bondPill) { bondPill.className = 'chip ok'; bondPill.textContent = 'Bond Returned Intact ✓'; }
+  }
+
+  async function playChainAnimation(mode, verifyData = {}) {
+    const strip = document.getElementById('chain-strip');
+    if (!strip) return;
+    const blocks = Array.from(strip.querySelectorAll('.chain-block'));
+    const statusEl = document.getElementById('chain-stage-status');
+    const rootBadge = document.getElementById('chain-root-badge');
+    const seal = document.getElementById('witness-seal-pill');
+    const stepChain = document.getElementById('step-chain-status');
+    const stepCosign = document.getElementById('step-cosign-status');
+
+    if (verifyData.tree_size && blocks[5]) {
+      blocks[5].replaceChildren(h('strong', { text: `#${verifyData.tree_size}` }), 'head');
+    }
+
+    if (mode === 'tamper') {
+      const badSeq = Number(verifyData.first_bad_seq || 16);
+      const headSeq = Math.max(Number(verifyData.tree_size || badSeq + 3), badSeq + 3);
+      const preSeq = Math.max(2, Math.floor(badSeq / 2));
+      const post1 = Math.min(headSeq - 2, badSeq + Math.max(1, Math.floor((headSeq - badSeq) / 3)));
+      const post2 = Math.min(headSeq - 1, badSeq + Math.max(2, Math.floor(((headSeq - badSeq) * 2) / 3)));
+      const labels = [
+        ['#1', 'genesis'],
+        [`#${preSeq}`, 'verified'],
+        [`#${badSeq}`, 'TAMPERED'],
+        [`#${post1}`, 'broken'],
+        [`#${post2}`, 'broken'],
+        [`#${headSeq}`, 'broken'],
+      ];
+      for (let i = 0; i < blocks.length; i++) {
+        if (labels[i]) blocks[i].replaceChildren(h('strong', { text: labels[i][0] }), labels[i][1]);
+        blocks[i].setAttribute('data-chain-state', i < 2 ? 'verified' : (i === 2 ? 'tampered' : 'broken'));
+        if (!reducedMotion.matches) await sleep(40);
+      }
+      if (statusEl) statusEl.textContent = `SHA-256 chain fracture pinpointed at exact edited row seq=${badSeq}!`;
+      if (rootBadge) { rootBadge.className = 'chip bad'; rootBadge.textContent = `TAMPER AT seq=${badSeq}`; }
+      if (stepChain) { stepChain.className = 'bad'; stepChain.textContent = '3 · SHA-256 Chain Tampered'; }
+      return;
+    }
+
+    if (mode === 'cosign') {
+      for (let i = 0; i < blocks.length; i++) {
+        blocks[i].setAttribute('data-chain-state', i === blocks.length - 1 ? 'cosigned' : 'verified');
+        if (!reducedMotion.matches) await sleep(35);
+      }
+      if (seal) { seal.setAttribute('data-sealed', 'true'); seal.textContent = 'Witness Cosigned ✓'; }
+      if (statusEl) statusEl.textContent = `Independent judge witness cosigned Merkle root (tree_size=${verifyData.tree_size || '?'}) · Offline verify VALID.`;
+      if (rootBadge) { rootBadge.className = 'chip ok'; rootBadge.textContent = 'COSIGNED VALID'; }
+      if (stepCosign) { stepCosign.className = 'done'; stepCosign.textContent = '4 · Witness Cosigned'; }
+      return;
+    }
+
+    // verify wave
+    const ok = verifyData.ok !== false;
+    if (!ok) {
+      await playChainAnimation('tamper', verifyData);
+      return;
+    }
+    for (let i = 0; i < blocks.length; i++) {
+      blocks[i].setAttribute('data-chain-state', 'verified');
+      if (!reducedMotion.matches) await sleep(35);
+    }
+    if (statusEl) statusEl.textContent = `SHA-256 hash chain verified across ${verifyData.tree_size || '?'} signed events (0 mutations).`;
+    if (rootBadge) { rootBadge.className = 'chip ok'; rootBadge.textContent = 'CHAIN VALID'; }
+  }
+
+  function initAnimatedStages() {
+    // Teamwork Stage Preview Buttons (Network screen)
+    const prevHonest = document.getElementById('tw-preview-honest');
+    if (prevHonest) {
+      prevHonest.addEventListener('click', () => {
+        playTeamworkAnimation({ class: 'T4', producer: 'producer-1', verifier: 'verifier-1', bond_credits: 11, value_credits: 14, sabotaged: false });
+      });
+    }
+    const prevSlash = document.getElementById('tw-preview-slash');
+    if (prevSlash) {
+      prevSlash.addEventListener('click', () => {
+        playTeamworkAnimation({
+          class: 'T4',
+          producer: 'producer-1',
+          verifier: 'verifier-1',
+          bond_credits: 11,
+          value_credits: 14,
+          sabotaged: true,
+          reason_codes: ['claim_missing'],
+          recovery_attempt: { producer: 'producer-2', verdict: 'pass' },
+        });
+      });
+    }
+
+    // Attack Defense Sweep Preview Button (Security screen)
+    const sweepBtn = document.getElementById('def-sweep-btn');
+    if (sweepBtn) {
+      sweepBtn.addEventListener('click', async () => {
+        sweepBtn.disabled = true;
+        try {
+          await playAttackDefenseAnimation('impersonation_replay', { reason_code: 'replay_detected', detail: 'Atomic (kid, nonce) ledger rejected duplicate request.' });
+          await sleep(reducedMotion.matches ? 100 : 380);
+          await playAttackDefenseAnimation('impersonation_handle', { reason_code: 'handle_taken', detail: 'Pinned handle key history rejected rogue owner.' });
+          await sleep(reducedMotion.matches ? 100 : 380);
+          await playAttackDefenseAnimation('prompt_injection', { reason_code: 'scope_denied', detail: 'Gateway blocked undeclared tool.http.post:evil.example.' });
+        } finally {
+          sweepBtn.disabled = false;
+        }
+      });
+    }
+
+    // Asymmetric Hold-to-Stop Trigger (Controls screen — 1.0s linear hold, 200ms ease-out release)
+    const holdBtn = document.getElementById('hold-stop-trigger');
+    const holdLabel = document.getElementById('hold-stop-label');
+    if (holdBtn) {
+      let holdTimer = null;
+      const startHold = () => {
+        if (holdBtn.disabled || holdTimer) return;
+        holdBtn.classList.add('holding');
+        if (holdLabel) holdLabel.textContent = 'Holding… Keep Pressed';
+        holdTimer = setTimeout(() => {
+          holdTimer = null;
+          holdBtn.classList.remove('holding');
+          if (holdLabel) holdLabel.textContent = 'Kill Fired!';
+          document.getElementById('ctrl-stop-btn')?.click();
+          setTimeout(() => { if (holdLabel) holdLabel.textContent = 'Hold 1s to Kill Lease'; }, 1200);
+        }, 1000);
+      };
+      const cancelHold = () => {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+          holdBtn.classList.remove('holding');
+          if (holdLabel) holdLabel.textContent = 'Hold 1s to Kill Lease';
+        }
+      };
+      holdBtn.addEventListener('pointerdown', startHold);
+      holdBtn.addEventListener('pointerup', cancelHold);
+      holdBtn.addEventListener('pointerleave', cancelHold);
+      holdBtn.addEventListener('pointercancel', cancelHold);
+      // Accessible keyboard activation (Enter/Space triggers live stop cleanly)
+      holdBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          document.getElementById('ctrl-stop-btn')?.click();
+        }
+      });
+    }
+  }
+
   // ---- Interactive Playground Buttons ----
   function initPlaygroundActions() {
     const seedBtn = document.getElementById('seed-network-btn');
@@ -1230,6 +1689,7 @@
             body: JSON.stringify({ class: taskClass, value: taskValue, sabotage }),
           });
           if (status === 200 && data.ok) {
+            playTeamworkAnimation(data);
             playMissionTheater(data);
             await refreshLiveNetworkState();
           } else {
@@ -1262,7 +1722,11 @@
             summary: data.detail || '',
             payload: data,
           };
-          if (isInline && document.getElementById('social-feed-list')) {
+          if (document.getElementById('attack-defense-stage')) {
+            showBanner(bannerObj);
+            await playAttackDefenseAnimation(kind, data);
+            await refreshSecurityTelemetryRow();
+          } else if (isInline && document.getElementById('social-feed-list')) {
             showBanner(bannerObj);
             await refreshLiveNetworkState();
           } else {
@@ -1282,6 +1746,7 @@
           const { data } = await apiJson('/api/playground/stop', { method: 'POST', body: '{}' });
           const v = await apiJson('/console/verify');
           updateHeaderBadges(v.data);
+          await playStopConveyorAnimation(data);
           showBanner({
             tone: data.executed_after_stop === 0 ? 'ok' : 'bad',
             badge: `STOPPED · ${data.executed_after_stop}/19 AFTER`,
@@ -1304,6 +1769,7 @@
           const { data } = await apiJson('/api/playground/tamper', { method: 'POST', body: '{}' });
           const v = await apiJson('/console/verify');
           updateHeaderBadges(v.data);
+          await playChainAnimation('tamper', { ...v.data, first_bad_seq: data.first_bad_seq });
           showBanner({
             tone: 'bad',
             badge: `TAMPER CAUGHT · seq=${data.first_bad_seq}`,
@@ -1326,6 +1792,7 @@
           const v = await apiJson('/console/verify');
           updateHeaderBadges(v.data);
           if (data.ok) {
+            await playChainAnimation('cosign', v.data);
             const ov = data.offline_verify;
             const ovMsg = ov ? ` Offline verify_receipt (--require-cosignature) on ${ov.receipt_id}: ${ov.valid ? 'VALID' : 'INVALID'}.` : '';
             showBanner({
@@ -1368,6 +1835,7 @@
   window.verifyChainLive = async function verifyChainLive() {
     const { data } = await apiJson('/console/verify');
     updateHeaderBadges(data);
+    await playChainAnimation('verify', data);
   };
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -1395,6 +1863,7 @@
     initZetrisVisualPolish();
     initEnterpriseControls();
     initRegisterDialog();
+    initAnimatedStages();
     initPlaygroundActions();
 
     const stateEl = document.getElementById('initial-console-state');
