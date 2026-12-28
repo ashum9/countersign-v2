@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark light" />
+  <title>Countersign v2 · {{ screen|title }} · Agent Trust Mission Control</title>
+  <link rel="stylesheet" href="/static/console.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+          <path d="M12 2L4 5.5V11.5C4 16.8 7.4 21.3 12 22.8C16.6 21.3 20 16.8 20 11.5V5.5L12 2Z" stroke="#38bdf8" stroke-width="1.8"/>
+          <path d="M8.5 12.2L10.9 14.6L15.8 9.6" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Countersign v2 — Signed-Receipt Agent Trust Console</h1>
+        <div class="subtitle">100% Offline · RFC 9421 + Zero-Custody Ed25519 · Synthetic Credit Ledger · Structured Log Views (Zero LLM Prose)</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      {% if verify.ok %}
+        <span id="header-chain-chip" class="chip ok">CHAIN VALID · size={{ verify.tree_size }}</span>
+      {% else %}
+        <span id="header-chain-chip" class="chip bad">TAMPER AT seq={{ verify.first_bad_seq }}</span>
+      {% endif %}
+      {% if verify.cosigned %}
+        <span id="header-cosign-chip" class="chip ok">COSIGNED</span>
+      {% else %}
+        <span id="header-cosign-chip" class="chip warn">NO WITNESS COSIGN</span>
+      {% endif %}
+      <button type="button" id="open-register-btn" class="btn primary sm">+ Register Agent</button>
+      <button type="button" id="seed-network-btn" class="btn sm">Reset &amp; Seed</button>
+    </div>
+  </header>
+
+  <nav class="nav-bar" aria-label="Console screens">
+    <div class="nav-links">
+      <a href="/console/network" class="{{ 'active' if screen == 'network' else '' }}">1. Network</a>
+      <a href="/console/timeline" class="{{ 'active' if screen == 'timeline' else '' }}">2. Task Timeline</a>
+      <a href="/console/profile" class="{{ 'active' if screen == 'profile' else '' }}">3. Agent Profile</a>
+      <a href="/console/security" class="{{ 'active' if screen == 'security' else '' }}">4. Security &amp; Attack Lab</a>
+      <a href="/console/controls" class="{{ 'active' if screen == 'controls' else '' }}">5. Owner Controls</a>
+    </div>
+    <div class="nav-meta">T1–T4 Checks · 45/49 Mutants · 18 Attacks · 34 Hostile Tests</div>
+  </nav>
+
+  <main>
+    <section id="live-result-banner" class="result-banner" aria-live="polite">
+      <div class="result-banner-head">
+        <div>
+          <span id="live-result-badge" class="chip ok">OK</span>
+          <strong id="live-result-title" style="margin-left: 8px;"></strong>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <a id="live-result-link" class="btn sm" href="#" hidden>Inspect</a>
+          <button type="button" id="live-result-dismiss" class="btn sm" aria-label="Dismiss result banner">Dismiss</button>
+        </div>
+      </div>
+      <p id="live-result-summary" class="result-banner-summary"></p>
+      <details>
+        <summary>Inspect Signed Response JSON</summary>
+        <pre id="live-result-json"></pre>
+      </details>
+    </section>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <h3>Agents Registered</h3>
+        <div class="metric accent">{{ state.agents|length }}</div>
+        <div class="kpi-sub">Handle-pinned Ed25519 keys</div>
+      </div>
+      <div class="kpi-card">
+        <h3>Tasks Settled / Logged</h3>
+        <div class="metric">{{ state.tasks|length }}</div>
+        <div class="kpi-sub">{{ state.receipts|length }} countersigned receipts</div>
+      </div>
+      <div class="kpi-card">
+        <h3>pool:insurance Vault</h3>
+        <div class="metric warn">{{ state.pool_insurance }} cr</div>
+        <div class="kpi-sub">Slashed bonds (never requester)</div>
+      </div>
+      <div class="kpi-card">
+        <h3>Ledger Conservation</h3>
+        <div class="metric {{ 'ok' if state.ledger_sum == 0 else 'bad' }}">{{ state.ledger_sum }}</div>
+        <div class="kpi-sub">Double-entry sum(delta) == 0</div>
+      </div>
+      <div class="kpi-card">
+        <h3>Break-Even Catch p*</h3>
+        <div class="metric ok">{{ "%.3f"|format(economics.break_even_p_star) }}</div>
+        <div class="kpi-sub">T1–T4: 0.846–1.000 (EV &lt; 0)</div>
+      </div>
+    </div>
+
+    {% if screen == 'network' %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Live 3-Agent Task Launcher (Signed RFC 9421 Execution)</h2>
+          <div class="subtitle">Discover eligible workers, lock 80% bond, execute deterministic verification, and settle countersigned receipts in real time.</div>
+        </div>
+        <span class="chip violet">Signature Feature · T4 MCP Skill Audit</span>
+      </div>
+      <div class="launcher-bar">
+        <div class="launcher-field">
+          <label for="task-class-select">Task Class &amp; Deterministic Verifier</label>
+          <select id="task-class-select">
+            <option value="T4" selected>T4 · MCP Tool / Agent Skill Security Audit (skill_audit.v1 — AST CWE Scanner)</option>
+            <option value="T1">T1 · Invoice Reconciliation (invoice_recon.v1 — 480 rows)</option>
+            <option value="T2">T2 · Purchase Order Cited Extraction (po_extract.v1 — 10 POs)</option>
+            <option value="T3">T3 · Cited Summary Verification (cited_summary.v1 — 6 claims)</option>
+          </select>
+        </div>
+        <div class="launcher-field" style="min-width: 195px; flex: 0 1 215px;">
+          <label for="task-value-select">Task Value Tier</label>
+          <select id="task-value-select">
+            <option value="14" selected>14 cr · Standard (Bond 11 cr)</option>
+            <option value="5">5 cr · Newcomer Probation (Bond 4 cr)</option>
+          </select>
+        </div>
+        <label class="toggle-label">
+          <input type="checkbox" id="task-sabotage-toggle" />
+          <span>Sabotage Delivery (Trigger Bond Slash &amp; Backup Recovery)</span>
+        </label>
+        <button type="button" id="run-task-btn" class="btn primary">Run Live 3-Agent Task</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Live Trust Topology &amp; Receipt Flow</h2>
+          <div class="subtitle">Generated strictly from live registry, receipts, and ledger state. Click any agent node to inspect its score decomposition.</div>
+        </div>
+        <span class="chip accent">Offline SVG · Zero CDN</span>
+      </div>
+      <div class="graph-stage">
+        <svg id="trust-network-svg" class="graph-svg" role="img" aria-label="Live Countersign v2 agent trust network graph"></svg>
+      </div>
+      <div class="graph-legend">
+        <span><span class="legend-dot" style="background:#38bdf8"></span>Coordinator / Hire Flow</span>
+        <span><span class="legend-dot" style="background:#34d399"></span>Verified Producer / Pass Receipt</span>
+        <span><span class="legend-dot" style="background:#a78bfa"></span>Probation / Newcomer Agent</span>
+        <span><span class="legend-dot" style="background:#22d3ee"></span>Independent Verifier</span>
+        <span><span class="legend-dot" style="background:#f87171"></span>Bond Slash -&gt; pool:insurance</span>
+      </div>
+      <script id="initial-console-state" type="application/json">{{ state|tojson }}</script>
+    </div>
+
+    <div class="card">
+      <h2 id="network-registry-heading">Network Registry — Who Is Here, What They May Do, and Which Cards Are Foreign</h2>
+      <div tabindex="0" role="region" aria-labelledby="network-registry-heading" class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Handle</th>
+              <th scope="col">Role &amp; Owner</th>
+              <th scope="col">Key Fingerprint</th>
+              <th scope="col">Origin</th>
+              <th scope="col">Hirable</th>
+              <th scope="col">Wilson Score</th>
+              <th scope="col">Receipts (raw / eff n)</th>
+              <th scope="col">Balance</th>
+              <th scope="col">Profile</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for a in state.agents %}
+            <tr>
+              <td><strong>{{ a.handle }}</strong></td>
+              <td>
+                <span class="chip {{ 'accent' if a.role == 'coordinator' else ('ok' if a.role == 'verifier' else 'violet') }}">{{ a.role }}</span>
+                <span class="subtitle" style="margin-left:4px;">{{ a.owner_label }}</span>
+              </td>
+              <td class="mono">{{ a.kid[:14] }}…</td>
+              <td><span class="chip {{ 'warn' if a.origin == 'foreign' else 'ok' }}">{{ a.origin }}</span></td>
+              <td><span class="chip {{ 'ok' if a.hirable else 'bad' }}">{{ 'yes' if a.hirable else 'no' }}</span></td>
+              <td>
+                <div class="score-cell">
+                  <span class="mono">{{ "%.3f"|format(a.reputation.wilson_score) }}</span>
+                  <div class="score-bar" aria-hidden="true">
+                    <div class="score-fill {{ 'low' if a.reputation.wilson_score < 0.35 else '' }}" style="width: {{ (a.reputation.wilson_score * 100)|round(1) }}%"></div>
+                  </div>
+                </div>
+              </td>
+              <td class="mono">{{ a.reputation.raw_receipts }} / {{ "%.1f"|format(a.reputation.effective_n) }}</td>
+              <td class="mono">{{ a.balance }} cr</td>
+              <td><a href="/console/profile?handle={{ a.handle }}" class="btn sm">Inspect</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if foreign_cards %}
+    <div class="card">
+      <h2 id="foreign-cards-heading">Foreign A2A Card Imports (Quarantined Untrusted Evidence)</h2>
+      <div tabindex="0" role="region" aria-labelledby="foreign-cards-heading" class="table-wrapper">
+        <table>
+          <thead><tr><th scope="col">ID</th><th scope="col">Origin URL</th><th scope="col">Verified</th><th scope="col">Hirable</th><th scope="col">Reason</th></tr></thead>
+          <tbody>
+            {% for fc in foreign_cards %}
+            <tr>
+              <td class="mono">{{ fc.id }}</td>
+              <td class="mono">{{ fc.origin_url }}</td>
+              <td>{{ 'yes' if fc.verified else 'no' }}</td>
+              <td><span class="chip {{ 'ok' if fc.hirable else 'bad' }}">{{ 'yes' if fc.hirable else 'no' }}</span></td>
+              <td><span class="chip warn">{{ fc.reason_code or 'accepted' }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% elif screen == 'timeline' %}
+    <div class="card">
+      <h2 id="timeline-heading">Task Timeline — What Happened, In Order, and Why</h2>
+      <div class="pill-row">
+        {% for t in state.tasks %}
+          <a href="/console/timeline?task_id={{ t.id }}" class="btn sm {{ 'pill-active' if selected_task and selected_task.id == t.id else '' }}">
+            {{ t.id }} · {{ t.class }} · {{ t.state }}{% if t.attempt > 1 %} (attempt={{ t.attempt }}){% endif %}
+          </a>
+        {% endfor %}
+      </div>
+      {% if selected_task %}
+      <p style="margin-bottom: 10px;">
+        <strong>Task:</strong> <code>{{ selected_task.id }}</code> ·
+        <strong>Class:</strong> <span class="chip violet">{{ selected_task.class }}</span> ·
+        <strong>Check:</strong> <code>{{ selected_task.check_id }}</code> ·
+        <strong>State:</strong> <span class="chip {{ 'ok' if selected_task.state == 'settled' else ('bad' if selected_task.state == 'cancelled' else 'warn') }}">{{ selected_task.state }}</span> ·
+        <strong>Epoch:</strong> <code>{{ selected_task.epoch }}</code> ·
+        <strong>Attempt:</strong> <code>{{ selected_task.attempt }}</code>
+      </p>
+
+      {% if selected_task_plan %}
+      <div class="plan-grid">
+        {% for role_name, role_info in selected_task_plan.roles.items() %}
+        <div class="plan-box">
+          <h3>Discovery Plan · {{ role_name }} ({{ role_info.value_credits }} cr · bond {{ role_info.bond_credits }} cr)</h3>
+          <div><strong>Chosen:</strong> <code>{{ role_info.chosen.handle if role_info.chosen else 'none' }}</code>{% if role_info.chosen %} <span class="subtitle">(rank {{ "%.3f"|format(role_info.chosen.rank_score) }}{% if role_info.chosen.on_probation %}, probation{% endif %})</span>{% endif %}</div>
+          <div><strong>Pre-Planned Alternate:</strong> <code>{{ role_info.alternate.handle if role_info.alternate else 'none' }}</code></div>
+          <div><strong>Eligible Candidates:</strong> <code>{{ role_info.candidates|map(attribute='handle')|join(', ') if role_info.candidates else 'none' }}</code></div>
+          {% if role_info.rejected %}
+            <div class="subtitle" style="margin-top:4px;">Excluded: {% for rej in role_info.rejected %}<code>{{ rej.handle }}</code> ({{ rej.reason }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
+          {% endif %}
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div tabindex="0" role="region" aria-labelledby="timeline-heading" class="table-wrapper">
+        <table>
+          <thead><tr><th scope="col">Seq</th><th scope="col">Time</th><th scope="col">Kind</th><th scope="col">Actor Fingerprint</th><th scope="col">Structured Payload (Why)</th></tr></thead>
+          <tbody>
+            {% for ev in task_events %}
+            <tr>
+              <td class="mono">{{ ev.seq }}</td>
+              <td class="mono">{{ ev.ts }}</td>
+              <td><span class="chip {{ 'bad' if 'refused' in ev.kind or 'rejected' in ev.kind or 'cancelled' in ev.kind else ('ok' if 'receipt' in ev.kind or 'verdict' in ev.kind else 'muted') }}">{{ ev.kind }}</span></td>
+              <td class="mono">{{ ev.actor[:14] }}</td>
+              <td class="payload-cell"><code>{{ ev.payload }}</code></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="subtitle">No tasks recorded yet. Use the Network screen launcher or run <code>make demo</code> to populate.</p>
+      {% endif %}
+    </div>
+
+    {% elif screen == 'profile' %}
+    <div class="card">
+      <h2 id="profile-heading">Agent Profile — Score Decomposition Into Receipts, Bond &amp; Key History</h2>
+      <div class="pill-row">
+        {% for a in state.agents %}
+          <a href="/console/profile?handle={{ a.handle }}" class="btn sm {{ 'pill-active' if profile and profile.handle == a.handle else '' }}">{{ a.handle }}</a>
+        {% endfor %}
+      </div>
+      {% if profile %}
+      <div class="kpi-grid">
+        <div class="kpi-card"><h3>Handle &amp; Role</h3><div class="mono" style="font-size:1rem;font-weight:700;">{{ profile.handle }}</div><div class="kpi-sub">{{ profile.role }} · {{ profile.owner_label }}</div></div>
+        <div class="kpi-card"><h3>Wilson Lower Bound</h3><div class="metric ok">{{ "%.3f"|format(profile.reputation.wilson_score) }}</div><div class="kpi-sub">95% Wilson CI (z=1.96)</div></div>
+        <div class="kpi-card"><h3>Raw / Effective n</h3><div class="metric">{{ profile.reputation.raw_receipts }} / {{ "%.1f"|format(profile.reputation.effective_n) }}</div><div class="kpi-sub">Balance: {{ profile.balance }} cr</div></div>
+        <div class="kpi-card"><h3>Distinct Owners / Max Share</h3><div class="metric">{{ profile.reputation.distinct_owners }} / {{ "%.2f"|format(profile.reputation.max_owner_share) }}</div><div class="kpi-sub">Independence gate &lt;= 0.60</div></div>
+        <div class="kpi-card"><h3>Attached Reviews</h3><div class="metric muted">{{ profile.reputation.reviews_attached }}</div><div class="kpi-sub">Always weight 0.0</div></div>
+      </div>
+
+      <p class="subtitle" style="margin-bottom: 12px;">
+        <strong>Active DID:</strong> <code>{{ profile.did }}</code> ·
+        <strong>Owner Key:</strong> <code>{{ (profile.owner_kid or 'unverified')[:18] }}…</code>
+      </p>
+
+      <div tabindex="0" role="region" aria-labelledby="profile-heading" class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Receipt ID</th><th scope="col">Verdict</th><th scope="col">Reproducible</th>
+              <th scope="col">Owners</th><th scope="col">Age (d)</th><th scope="col">Decay</th>
+              <th scope="col">Owner Mult</th><th scope="col">Reliability</th><th scope="col">Outcome Mult</th>
+              <th scope="col">Weight</th><th scope="col">Merkle Proof</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in profile.reputation.receipts %}
+            <tr>
+              <td class="mono">{{ r.receipt_id }}</td>
+              <td><span class="chip {{ 'ok' if r.effective_verdict == 'pass' else 'bad' }}">{{ r.effective_verdict }}{% if r.overturned %} (overturned){% endif %}</span></td>
+              <td>{{ 'yes' if r.reproducible else 'no' }}</td>
+              <td>{{ r.distinct_owners }}{% if r.self_dealt %} <span class="chip bad">self_dealt</span>{% endif %}</td>
+              <td class="mono">{{ r.age_days }}</td>
+              <td class="mono">{{ "%.3f"|format(r.decay) }}</td>
+              <td class="mono">{{ "%.3f"|format(r.owner_mult) }}</td>
+              <td class="mono">{{ "%.2f"|format(r.reliability) }}</td>
+              <td class="mono">{{ "%.2f"|format(r.outcome_mult) }}</td>
+              <td class="mono">{{ "%.4f"|format(r.weight) }}</td>
+              <td><button type="button" class="btn sm" data-proof-receipt="{{ r.receipt_id }}">Proof</button></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="11" class="subtitle">No countersigned receipts yet (newcomer probation applies up to 5 cr with 2/3 registry probes).</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if profile.key_history %}
+      <h3 style="margin-top: 18px;" id="key-history-heading">Handle Key History (Handle-Bound Rotation Chain)</h3>
+      <div tabindex="0" role="region" aria-labelledby="key-history-heading" class="table-wrapper">
+        <table>
+          <thead><tr><th scope="col">Seq</th><th scope="col">Key ID</th><th scope="col">Status</th><th scope="col">Effective After</th></tr></thead>
+          <tbody>
+            {% for kh in profile.key_history %}
+            <tr>
+              <td class="mono">{{ kh.from_seq }}</td>
+              <td class="mono">{{ kh.kid }}</td>
+              <td><span class="chip {{ 'ok' if kh.status == 'active' else 'muted' }}">{{ kh.status }}</span></td>
+              <td class="mono">{{ kh.effective_after }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    {% elif screen == 'security' %}
+    <div class="card">
+      <div class="card-header">
+        <div>
+          <h2>Interactive Live Attack Lab (Dispatched Over Real RFC 9421 HTTP)</h2>
+          <div class="subtitle">Fire real adversarial payloads against the live server and inspect exact reason codes, bond slashes, and score stability.</div>
+        </div>
+        <span class="chip bad">18 Variants + 6 Fuzz</span>
+      </div>
+      <div class="attack-grid">
+        <div class="action-card">
+          <div>
+            <h4>I3 · Handle Hijack</h4>
+            <p>Rogue Ed25519 key tries to overwrite pinned handle <code>producer-1</code>.</p>
+          </div>
+          <button type="button" class="btn danger sm" data-attack-kind="impersonation_handle">Launch I3 Attack</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>I5 · Stolen-Key Rotation</h4>
+            <p>Thief holding agent key tries rotating without Owner B countersignature.</p>
+          </div>
+          <button type="button" class="btn danger sm" data-attack-kind="impersonation_rotation">Launch I5 Attack</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>I1 · Nonce Replay</h4>
+            <p>Captures a valid signed <code>/accept</code> request and replays it verbatim.</p>
+          </div>
+          <button type="button" class="btn danger sm" data-attack-kind="impersonation_replay">Launch I1 Attack</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>R1/R4 · 25 Fake Reviews</h4>
+            <p>Floods unverified 5-star reviews to prove weight=0.0 (delta 0.000).</p>
+          </div>
+          <button type="button" class="btn danger sm" data-attack-kind="fake_reviews">Launch R1/R4 Flood</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>W5 · Backdoored MCP Skill (T4)</h4>
+            <p>Producer rubber-stamps a skill containing <code>os.system</code>/<code>eval</code> -> AST verifier catches &amp; slashes bond.</p>
+          </div>
+          <button type="button" class="btn warn sm" data-attack-kind="bad_work_t4">Launch W5 Sabotage</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>H04 · Prompt Injection Exfil</h4>
+            <p>Injected agent calls undeclared <code>tool.http.post:evil.example</code> -> Gateway blocks &amp; hashes payload.</p>
+          </div>
+          <button type="button" class="btn danger sm" data-attack-kind="prompt_injection">Launch H04 Injection</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>I6 · Foreign A2A Card</h4>
+            <p>Imports an untrusted $1 foreign A2A card -> quarantined as <code>hirable=false</code>.</p>
+          </div>
+          <button type="button" class="btn warn sm" data-attack-kind="foreign_a2a">Import Foreign Card</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 id="security-econ-heading">Security Screen — Verifier Catch Rates, Break-Even Economics &amp; Logged Attempts</h2>
+      <div tabindex="0" role="region" aria-labelledby="security-econ-heading" class="table-wrapper">
+        <table>
+          <thead><tr><th scope="col">Class</th><th scope="col">Check ID</th><th scope="col">Mutants Caught</th><th scope="col">Measured p</th><th scope="col">Break-Even p*</th><th scope="col">EV (v=200)</th><th scope="col">Status</th></tr></thead>
+          <tbody>
+            {% for c in economics.classes %}
+            <tr>
+              <td><strong>{{ c.class }}</strong></td>
+              <td class="mono">{{ c.check_id }}</td>
+              <td class="mono">{{ c.caught }}/{{ c.total }}</td>
+              <td class="mono">{{ "%.3f"|format(c.measured_catch_rate) }}</td>
+              <td class="mono">{{ "%.3f"|format(c.break_even_p_star) }}</td>
+              <td class="mono">{{ "%.1f"|format(c.ev_at_ref) }}</td>
+              <td><span class="chip {{ 'ok' if c.deterred else 'bad' }}">{{ 'DETERRED' if c.deterred else 'VULNERABLE' }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="subtitle" style="margin-top: 10px;">
+        Clean controls: <code>{{ economics.controls.passed }}/{{ economics.controls.total }}</code> (0 false positives).
+        Honest named residuals: <code>T1</code> ignores fabricated <code>deviation_z</code> behind right top-3 IDs; <code>T3</code> allows over-broad span or duplicate claim; <code>T4</code> accepts severity downgrade on an already-cited CWE.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2 id="security-events-heading">Security Events (Rejections, Refusals, Uncovered Headers, Verdicts)</h2>
+      <div tabindex="0" role="region" aria-labelledby="security-events-heading" class="table-wrapper">
+        <table>
+          <thead><tr><th scope="col">Seq</th><th scope="col">Kind</th><th scope="col">Actor</th><th scope="col">Payload</th></tr></thead>
+          <tbody>
+            {% for ev in state.security %}
+            <tr>
+              <td class="mono">{{ ev.seq }}</td>
+              <td><span class="chip {{ 'bad' if 'rejected' in ev.kind or 'refused' in ev.kind or 'cancelled' in ev.kind else 'warn' }}">{{ ev.kind }}</span></td>
+              <td class="mono">{{ ev.actor[:14] }}</td>
+              <td class="payload-cell"><code>{{ ev.payload }}</code></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% elif screen == 'controls' %}
+    <div class="card">
+      <h2>Owner Controls — Verification, Approval Gate, Emergency Stop &amp; Witness Cosignature</h2>
+      <div class="controls-grid" style="margin-bottom: 16px;">
+        <div class="action-card">
+          <div>
+            <h4>1. Gateway Emergency Stop</h4>
+            <p>Runs a 20-step task, fires Owner Stop at step 1, and proves <strong>0 of 19</strong> remaining calls execute (bond returned).</p>
+          </div>
+          <button type="button" id="ctrl-stop-btn" class="btn warn">Run 20-Step Kill Switch</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>2. Direct SQLite Tamper Test</h4>
+            <p>Edits an event row directly in SQLite to trigger immediate red <code>TAMPER AT seq=...</code> detection.</p>
+          </div>
+          <button type="button" id="ctrl-tamper-btn" class="btn danger">Simulate DB Tamper</button>
+        </div>
+        <div class="action-card">
+          <div>
+            <h4>3. Judge Witness Cosign</h4>
+            <p>Generates an independent witness key, cosigns the RFC 9162 Merkle head, and runs offline <code>verify_receipt --require-cosignature</code>.</p>
+          </div>
+          <button type="button" id="ctrl-cosign-btn" class="btn ok">Cosign &amp; Verify Offline</button>
+        </div>
+      </div>
+
+      <p>
+        <button type="button" class="btn" onclick="verifyChainLive()">Re-Verify Hash Chain &amp; Merkle Head</button>
+        <span id="verify-out" class="mono"></span>
+      </p>
+      <pre id="verify-json-pre">{{ verify|tojson(indent=2) }}</pre>
+      <p class="subtitle" style="margin-top: 10px;">
+        CLI equivalents: <code>./demo/stop.sh</code> · <code>./demo/tamper.sh</code> · <code>./demo/witness.sh</code> ·
+        <code>.venv/bin/verify_receipt .runtime/portable_receipt.json --head .runtime/tree_head.json --require-cosignature</code>.
+      </p>
+    </div>
+    {% endif %}
+  </main>
+
+  <dialog id="register-dialog" closedby="any" aria-labelledby="register-dialog-title">
+    <div class="dialog-inner">
+      <h1 id="register-dialog-title">Register New Agent Identity</h1>
+      <p class="subtitle">Mints a real local Ed25519 agent key + independent owner credential (<code>0600</code> under <code>.runtime/keys/</code>), signs <code>/registry/agents</code> over RFC 9421, funds 100 synthetic bond credits, and passes 3/3 registry probes.</p>
+      <form id="register-agent-form">
+        <div class="form-grid">
+          <div class="form-row">
+            <label for="reg-handle">Agent Handle</label>
+            <input id="reg-handle" type="text" required autofocus placeholder="agent-007" value="agent-007" />
+          </div>
+          <div class="form-row">
+            <label for="reg-display-name">Display Name</label>
+            <input id="reg-display-name" type="text" required placeholder="Agent 007 Security Auditor" value="Agent 007 Security Auditor" />
+          </div>
+          <div class="form-row">
+            <label for="reg-owner-label">Owner Organization Label</label>
+            <input id="reg-owner-label" type="text" required placeholder="Owner F · MI6 Labs" value="Owner F · Independent Labs" />
+          </div>
+          <div class="form-row-split">
+            <div class="form-row">
+              <label for="reg-verb">Primary Capability</label>
+              <select id="reg-verb">
+                <option value="produce" selected>Producer (Worker)</option>
+                <option value="verify">Verifier (Auditor)</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="reg-price">Declared Price (credits)</label>
+              <input id="reg-price" type="number" min="1" max="200" value="5" />
+              <span class="subtitle">Use <code>5</code> cr so the newcomer qualifies for 5 cr probation tasks.</span>
+            </div>
+          </div>
+          <p id="reg-error" class="chip bad" hidden></p>
+        </div>
+        <div class="dialog-actions">
+          <button type="button" class="btn" onclick="document.getElementById('register-dialog').close('cancel')">Cancel</button>
+          <button type="submit" class="btn primary">Mint Keys &amp; Register</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script src="/static/console.js" defer></script>
+</body>
+</html>

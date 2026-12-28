@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=75.0.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "countersign"
+version = "0.2.0"
+description = "Countersign v2 — Signed-receipt trust network for AI agents (Dumroo Hackathon 2026 Problem 2)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi==0.169.1",
+    "uvicorn==0.58.0",
+    "cryptography==51.0.1",
+    "jsonschema==4.26.0",
+    "jinja2==3.1.6",
+    "httpx==0.29.0",
+    "python-multipart==0.0.37",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+]
+
+[project.scripts]
+verify_receipt = "countersign.cli:main_verify_receipt"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+countersign = ["schema.sql", "console/templates/*.html", "console/static/*.css", "console/static/*.js"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

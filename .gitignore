@@ -1,0 +1,29 @@
+# Python / virtualenvs
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Runtime state, databases, generated keys & artifacts (NEVER commit keys or runtime state)
+.runtime/
+data/
+keys/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+.env
+.env.*
+
+# Generated demo / report artifacts not tracked as source
+demo_out/
+tmp/
+.DS_Store
