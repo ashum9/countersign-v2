@@ -30,7 +30,14 @@ verify_receipt = "countersign.cli:main_verify_receipt"
 where = ["src"]
 
 [tool.setuptools.package-data]
-countersign = ["schema.sql", "console/templates/*.html", "console/static/*.css", "console/static/*.js"]
+countersign = [
+    "schema.sql",
+    "console/templates/*.html",
+    "console/static/*.css",
+    "console/static/*.js",
+    "console/static/img/*",
+    "console/static/vendor/*",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

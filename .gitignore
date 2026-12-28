@@ -10,6 +10,7 @@ dist/
 build/
 
 # Runtime state, databases, generated keys & artifacts (NEVER commit keys or runtime state)
+.vercel/
 .runtime/
 data/
 keys/
@@ -27,3 +28,4 @@ keys/
 demo_out/
 tmp/
 .DS_Store
+.vercel
