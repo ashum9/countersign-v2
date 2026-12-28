@@ -190,7 +190,7 @@ def create_app(
         return {"ok": True, "service": "countersign-v2", "version": "0.3.0", "task_classes": list(ALL_TASK_CLASSES), "operator_kid": op_kp.kid}
 
     @app.get("/agents")
-    def api_list_agents() -> JSONResponse:
+    async def api_list_agents() -> JSONResponse:
         current = int(app.state.get_now())
         rows = app.state.conn.execute("SELECT * FROM agents ORDER BY origin, handle").fetchall()
         out = []
@@ -212,12 +212,12 @@ def create_app(
         return JSONResponse({"ok": True, "agents": out})
 
     @app.get("/tasks")
-    def api_list_tasks() -> JSONResponse:
+    async def api_list_tasks() -> JSONResponse:
         rows = [dict(r) for r in app.state.conn.execute("SELECT * FROM tasks ORDER BY created_at DESC").fetchall()]
         return JSONResponse({"ok": True, "tasks": rows})
 
     @app.get("/tasks/{task_id}")
-    def api_get_task(task_id: str) -> JSONResponse:
+    async def api_get_task(task_id: str) -> JSONResponse:
         row = app.state.conn.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None:
             return _err_response(ReasonCode.TASK_NOT_ACTIVE, f"Task {task_id!r} not found", 404)
@@ -228,14 +228,14 @@ def create_app(
         return JSONResponse({"ok": True, "task": dict(row), "leases": leases, "bonds": bonds, "receipts": receipts, "events": events})
 
     @app.get("/tasks/{task_id}/plan")
-    def api_get_task_plan(task_id: str) -> JSONResponse:
+    async def api_get_task_plan(task_id: str) -> JSONResponse:
         row = app.state.conn.execute("SELECT plan_json FROM tasks WHERE id = ?", (task_id,)).fetchone()
         if row is None or not row["plan_json"]:
             return _err_response(ReasonCode.TASK_NOT_ACTIVE, f"Plan for task {task_id!r} not found", 404)
         return JSONResponse({"ok": True, "task_id": task_id, "plan": json.loads(row["plan_json"])})
 
     @app.get("/receipts/{receipt_id}")
-    def api_get_receipt(receipt_id: str) -> JSONResponse:
+    async def api_get_receipt(receipt_id: str) -> JSONResponse:
         row = app.state.conn.execute("SELECT * FROM receipts WHERE id = ?", (receipt_id,)).fetchone()
         if row is None:
             return _err_response(ReasonCode.NO_VERIFIED_RECEIPT, f"Receipt {receipt_id!r} not found", 404)
@@ -345,7 +345,7 @@ def create_app(
         return JSONResponse({"ok": True, "revoked": True, "kid": target_kid, "handle": row["handle"]})
 
     @app.get("/registry/agents/{handle}")
-    def api_get_agent(handle: str) -> JSONResponse:
+    async def api_get_agent(handle: str) -> JSONResponse:
         current = int(app.state.get_now())
         try:
             agent = app.state.registry.get_agent_by_handle(handle, now=current)
@@ -846,41 +846,94 @@ def create_app(
 
         return JSONResponse(playground_cosign(app, keys_dir=app.state.keys_dir))
 
+    @app.post("/api/playground/review")
+    async def api_pg_review(request: Request) -> JSONResponse:
+        from countersign.playground import playground_review_receipt
+
+        try:
+            body = await request.json()
+            rating = int(body.get("rating", 5))
+        except (ValueError, TypeError):
+            return _err_response(ReasonCode.SCHEMA, "Invalid review payload", 400)
+        res = playground_review_receipt(
+            app,
+            receipt_id=str(body.get("receipt_id", "")),
+            rating=max(1, min(5, rating)),
+            comment=str(body.get("comment", "Endorsed via Countersign feed")),
+            keys_dir=app.state.keys_dir,
+        )
+        return JSONResponse(res, status_code=200 if res.get("ok") else res.get("status", 400))
+
     # =========================================================================
     # CONSOLE & AUDIT READ ENDPOINTS
     # =========================================================================
 
-    @app.get("/console/verify")
-    def api_console_verify(require_cosignature: bool = False) -> JSONResponse:
+    def _build_console_verify(require_cosignature: bool = False) -> dict[str, Any]:
         ok_chain, first_bad = app.state.log.verify_chain()
         head = app.state.log.latest_head()
         head_ok, head_msg = (verify_signed_head(head, require_cosignature=require_cosignature) if head else (True, "no_head"))
         ok = ok_chain and head_ok
-        return JSONResponse(
-            {
-                "ok": ok,
-                "first_bad_seq": first_bad,
-                "head_status": head_msg,
-                "tree_size": head["tree_size"] if head else 0,
-                "head_hash": head["head_hash"] if head else None,
-                "cosigned": bool(head and head.get("cosign")),
-            }
-        )
+        return {
+            "ok": ok,
+            "first_bad_seq": first_bad,
+            "head_status": head_msg,
+            "tree_size": head["tree_size"] if head else 0,
+            "head_hash": head["head_hash"] if head else None,
+            "cosigned": bool(head and head.get("cosign")),
+        }
+
+    @app.get("/console/verify")
+    async def api_console_verify(require_cosignature: bool = False) -> JSONResponse:
+        return JSONResponse(_build_console_verify(require_cosignature=require_cosignature))
 
     @app.get("/console/proof/{receipt_id}")
-    def api_console_proof(receipt_id: str) -> JSONResponse:
+    async def api_console_proof(receipt_id: str) -> JSONResponse:
         row = app.state.conn.execute("SELECT * FROM receipts WHERE id = ?", (receipt_id,)).fetchone()
         if row is None:
             return _err_response(ReasonCode.NOT_IN_LOG, f"Receipt {receipt_id!r} not in log", 404)
-        proof = app.state.log.proof_for_seq(int(row["log_seq"]))
-        return JSONResponse({"ok": True, "receipt_id": receipt_id, "proof_bundle": proof})
+        seq_val = row["log_seq"]
+        head = app.state.log.latest_head()
+        if seq_val is None or str(receipt_id).startswith("r_seed_"):
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "receipt_id": receipt_id,
+                    "seeded": True,
+                    "proof_bundle": {
+                        "seq": seq_val,
+                        "seeded": True,
+                        "note": "Historical baseline receipt seeded at network bootstrap (predates live append-only event log). All live mission receipts include full RFC 9162 Merkle inclusion paths.",
+                        "event_hash": str(row["output_hash"]),
+                        "proof": [],
+                        "head": head,
+                    },
+                }
+            )
+        try:
+            proof = app.state.log.proof_for_seq(int(seq_val))
+        except KeyError:
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "receipt_id": receipt_id,
+                    "seeded": True,
+                    "proof_bundle": {
+                        "seq": int(seq_val),
+                        "seeded": True,
+                        "note": "Receipt sequence predates the current append-only log tree.",
+                        "event_hash": str(row["output_hash"]),
+                        "proof": [],
+                        "head": head,
+                    },
+                }
+            )
+        return JSONResponse({"ok": True, "receipt_id": receipt_id, "seeded": False, "proof_bundle": proof})
 
     @app.get("/console/economics")
-    def api_console_economics() -> JSONResponse:
+    async def api_console_economics() -> JSONResponse:
         return JSONResponse({"ok": True, **compute_economics()})
 
-    @app.get("/console/state")
-    def api_console_state() -> JSONResponse:
+    def _build_console_state() -> dict[str, Any]:
         current = int(app.state.get_now())
         agents_rows = app.state.conn.execute("SELECT * FROM agents ORDER BY origin, handle").fetchall()
         agents_out = []
@@ -892,8 +945,11 @@ def create_app(
                 card_obj = {}
             skills = card_obj.get("skills") or []
             verbs = sorted({str(s.get("verb", "")) for s in skills if isinstance(s, dict) and s.get("verb")})
+            capabilities = sorted({str(s.get("class", "")) for s in skills if isinstance(s, dict) and s.get("class")})
+            declared_prices = [int(s["declared_price_credits"]) for s in skills if isinstance(s, dict) and isinstance(s.get("declared_price_credits"), int)]
             role_kind = "coordinator" if ("coordinate" in verbs or str(a["handle"]).startswith("coord")) else ("verifier" if "verify" in verbs and "produce" not in verbs else "producer")
-            owner_label = str(card_obj.get("owner_label") or (str(a["owner_kid"] or "")[:12] or "unverified"))
+            owner_obj = card_obj.get("owner") if isinstance(card_obj.get("owner"), dict) else {}
+            owner_label = str(owner_obj.get("label") or card_obj.get("owner_label") or (str(a["owner_kid"] or "")[:12] or "Unverified"))
             key_hist = [
                 dict(kh)
                 for kh in app.state.conn.execute(
@@ -911,6 +967,8 @@ def create_app(
                     "owner_label": owner_label,
                     "role": role_kind,
                     "verbs": verbs,
+                    "capabilities": capabilities,
+                    "declared_price": min(declared_prices) if declared_prices else None,
                     "origin": a["origin"],
                     "hirable": bool(a["hirable"]),
                     "retired_at": a["retired_at"],
@@ -920,7 +978,14 @@ def create_app(
                 }
             )
         tasks_out = [dict(r) for r in app.state.conn.execute("SELECT * FROM tasks ORDER BY rowid DESC").fetchall()]
-        receipts_out = [dict(r) for r in app.state.conn.execute("SELECT * FROM receipts ORDER BY log_seq DESC LIMIT 50").fetchall()]
+        receipts_out = [
+            dict(r)
+            for r in app.state.conn.execute(
+                "SELECT * FROM receipts ORDER BY CASE WHEN id LIKE 'r_seed_%' THEN 0 ELSE 1 END DESC, ts DESC, log_seq DESC LIMIT 50"
+            ).fetchall()
+        ]
+        reviews_rows = [dict(r) for r in app.state.conn.execute("SELECT * FROM reviews ORDER BY ts DESC LIMIT 100").fetchall()]
+        reviews_by_receipt = {str(r["receipt_id"]): r for r in reviews_rows}
         events_out = [dict(r) for r in app.state.conn.execute("SELECT * FROM events ORDER BY seq DESC LIMIT 100").fetchall()]
         security_out = [
             dict(r)
@@ -929,31 +994,34 @@ def create_app(
             ).fetchall()
         ]
         foreign_out = [dict(r) for r in app.state.conn.execute("SELECT * FROM foreign_cards ORDER BY ts DESC").fetchall()]
-        return JSONResponse(
-            {
-                "ok": True,
-                "agents": agents_out,
-                "tasks": tasks_out,
-                "receipts": receipts_out,
-                "events": events_out,
-                "security": security_out,
-                "foreign_cards": foreign_out,
-                "pool_insurance": app.state.ledger.balance(POOL_INSURANCE),
-                "ledger_sum": app.state.ledger.total_delta_sum(),
-                "head": app.state.log.latest_head(),
-            }
-        )
+        return {
+            "ok": True,
+            "agents": agents_out,
+            "tasks": tasks_out,
+            "receipts": receipts_out,
+            "reviews_by_receipt": reviews_by_receipt,
+            "events": events_out,
+            "security": security_out,
+            "foreign_cards": foreign_out,
+            "pool_insurance": app.state.ledger.balance(POOL_INSURANCE),
+            "ledger_sum": app.state.ledger.total_delta_sum(),
+            "head": app.state.log.latest_head(),
+        }
+
+    @app.get("/console/state")
+    async def api_console_state() -> JSONResponse:
+        return JSONResponse(_build_console_state())
 
     @app.get("/", response_class=HTMLResponse)
     @app.get("/console", response_class=HTMLResponse)
     @app.get("/console/{screen}", response_class=HTMLResponse)
-    def console_ui(request: Request, screen: str = "network", handle: str | None = None, task_id: str | None = None):
+    async def console_ui(request: Request, screen: str = "network", handle: str | None = None, task_id: str | None = None):
         if templates is None:
             return HTMLResponse("<h1>Countersign v2 Console</h1>")
         valid_screens = {"network", "timeline", "profile", "security", "controls"}
         active = screen if screen in valid_screens else "network"
-        state_data = json.loads(api_console_state().body.decode("utf-8"))
-        verify_data = json.loads(api_console_verify().body.decode("utf-8"))
+        state_data = _build_console_state()
+        verify_data = _build_console_verify()
         foreign_cards = state_data["foreign_cards"]
         selected_profile = None
         if state_data["agents"]:

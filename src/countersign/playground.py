@@ -360,6 +360,36 @@ def playground_tamper(app) -> dict[str, Any]:
     return {"ok": True, "action": "tamper", "tampered_seq": target_seq, "chain_ok": ok, "first_bad_seq": bad_seq}
 
 
+def playground_review_receipt(
+    app,
+    *,
+    receipt_id: str,
+    rating: int = 5,
+    comment: str = "Verified delivery — great speed and accuracy!",
+    keys_dir: Path = DEFAULT_KEYS_DIR,
+) -> dict[str, Any]:
+    """Attach a real RFC 9421 signed review to a verified receipt to prove review weight == 0.0."""
+    t = int(app.state.get_now())
+    rid = receipt_id.strip()
+    if not rid:
+        return {"ok": False, "status": 400, "reason_code": "schema", "detail": "receipt_id is required"}
+    with TestClient(app, base_url=BASE_URL) as client:
+        keys = _ensure_seeded(app, client, keys_dir)
+        r = signed_post(
+            client,
+            keys["coordinator"],
+            "/receipts/{id}/review",
+            f"/receipts/{rid}/review",
+            {"rating": int(rating), "comment": str(comment)[:240]},
+            created=t,
+        )
+    body = r.json()
+    if r.status_code != 200:
+        return {"ok": False, "status": r.status_code, **body}
+    delta = round(float(body.get("score_after", 0.0)) - float(body.get("score_before", 0.0)), 6)
+    return {"ok": True, "action": "review", "delta": delta, **body}
+
+
 def playground_cosign(app, keys_dir: Path = DEFAULT_KEYS_DIR) -> dict[str, Any]:
     """Generate a judge witness key, cosign the latest Merkle tree head, and verify a receipt offline."""
     ok_chain, bad_seq = app.state.log.verify_chain()

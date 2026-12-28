@@ -43,10 +43,32 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
                 assert '<dialog id="register-dialog"' in html
                 assert 'role="dialog"' not in html and 'aria-modal=' not in html
 
-            # Network screen includes interactive SVG topology & T4 task launcher
+            # Network screen includes interactive SVG topology, social feed, theater, inspector sheet & T4 task launcher
             net_html = client.get("/console/network").text
             assert 'id="trust-network-svg"' in net_html
+            assert 'id="social-feed-list"' in net_html
+            assert 'id="mission-theater"' in net_html
+            assert 'id="inspector-sheet"' in net_html
+            assert 'id="kpi-agents-count">5<' in net_html
+            assert "quarantined" not in net_html.split('id="kpi-tasks-sub"')[1].split("</div>")[0]
             assert "skill_audit.v1" in net_html
+
+            # Console state returns real owner org labels (not truncated key strings), capabilities & reviews map
+            state = client.get("/console/state").json()
+            p1 = next(a for a in state["agents"] if a["handle"] == "producer-1")
+            assert p1["owner_label"] == "Owner B"
+            assert isinstance(p1["capabilities"], list) and len(p1["capabilities"]) > 0
+            assert "reviews_by_receipt" in state
+            # Live receipts must always sort above historical r_seed_* receipts
+            assert not str(state["receipts"][0]["id"]).startswith("r_seed_")
+
+            # Proof endpoint handles both live RFC 9162 receipts AND historical seeded receipts without 500
+            live_rid = state["receipts"][0]["id"]
+            pr_live = client.get(f"/console/proof/{live_rid}")
+            assert pr_live.status_code == 200 and pr_live.json()["seeded"] is False
+            assert pr_live.json()["proof_bundle"]["head"]["tree_size"] >= 1
+            pr_seed = client.get("/console/proof/r_seed_producer-1_0")
+            assert pr_seed.status_code == 200 and pr_seed.json()["seeded"] is True
 
             # Timeline screen shows structured discovery plan for T4 task
             tl_html = client.get("/console/timeline").text
@@ -62,7 +84,7 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
             css = client.get("/static/console.css")
             assert css.status_code == 200 and "--accent" in css.text and "[hidden]" in css.text and "https://" not in css.text
             js = client.get("/static/console.js")
-            assert js.status_code == 200 and "renderNetworkGraph" in js.text and "pb.head?.tree_size" in js.text and "https://" not in js.text
+            assert js.status_code == 200 and "renderNetworkGraph" in js.text and "renderSocialFeed" in js.text and "pb.head?.tree_size" in js.text and "https://" not in js.text
     finally:
         app.state.conn.close()
 
@@ -92,6 +114,25 @@ def test_b11_console_playground_controls_work_end_to_end(tmp_path: Path) -> None
             assert r_prob.json()["producer"] == "agent-007"
             assert r_prob.json()["verdict"] == "pass"
             assert r_prob.json()["score_after"] > 0.0
+
+            # Live signed 5-star review on agent-007's receipt must carry weight=0.0 and zero score change
+            rec_id = r_prob.json()["receipt_id"]
+            r_rev = client.post(
+                "/api/playground/review",
+                json={"receipt_id": rec_id, "rating": 5, "comment": "Fast AST audit"},
+            )
+            assert r_rev.status_code == 200
+            rev_body = r_rev.json()
+            assert rev_body["weight"] == 0.0
+            assert rev_body["score_before"] == rev_body["score_after"]
+            assert rev_body["delta"] == 0.0
+            # Duplicate review by same requester on same receipt is rejected cleanly (409)
+            r_rev_dup = client.post(
+                "/api/playground/review",
+                json={"receipt_id": rec_id, "rating": 5, "comment": "Duplicate spam"},
+            )
+            assert r_rev_dup.status_code == 409
+            assert r_rev_dup.json()["reason_code"] == "already_reviewed"
 
             # Live sabotaged T4 task + live cosign + live stop + live tamper detection
             r_t4 = client.post("/api/playground/run-task", json={"class": "T4", "sabotage": True})
