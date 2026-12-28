@@ -1,0 +1,17 @@
+.git/
+.venv/
+.runtime/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+demo_out/
+tmp/
+proposal/
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.pem
+.env
+.env.*
+.DS_Store
