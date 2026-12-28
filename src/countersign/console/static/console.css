@@ -730,18 +730,43 @@ dialog.graph-modal { width: min(1060px, calc(100vw - 36px)); }
   overflow: hidden;
 }
 .anim-stage-head {
-  display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 0.75rem; flex-wrap: nowrap; margin-bottom: 0.8rem;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.65rem;
 }
 .anim-stage-caption {
-  font-size: 0.79rem; color: var(--ink-2); flex: 1; min-width: 0; min-height: 2.35rem;
-  display: flex; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;
+  font-size: 0.79rem; color: var(--ink-2);
+  display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;
 }
-.anim-stage-actions { display: flex; align-items: center; gap: 0.4rem; flex-wrap: nowrap; flex-shrink: 0; }
-@media (max-width: 720px) {
-  .anim-stage-head { flex-wrap: wrap; }
-  .anim-stage-actions { flex-wrap: wrap; }
+.anim-stage-actions { display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; flex-shrink: 0; }
+
+/* Blurred crossfade narrative bar & GSAP progress strip (Apple-Pro Dark) */
+.proto-narration {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.55rem 0.8rem; border-radius: 10px; margin-bottom: 0.65rem;
+  background: var(--surface); border: 0.5px solid var(--sep); min-height: 2.5rem;
 }
+.proto-narration-text {
+  font-size: 0.8rem; color: var(--ink-2); line-height: 1.4;
+  transition: opacity 180ms ease, filter 180ms ease;
+}
+.proto-narration-text.swapping { opacity: 0.4; filter: blur(2px); }
+
+.diagram-stage { position: relative; width: 100%; padding: 0.1rem 0 0.25rem; }
+.diagram-svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.proto-progress {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin-top: 0.8rem;
+}
+.proto-prog-item { display: flex; flex-direction: column; gap: 0.24rem; }
+.proto-prog-bar { height: 3px; border-radius: 9999px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.proto-prog-fill {
+  height: 100%; width: 100%; background: var(--blue); border-radius: 9999px;
+  transform: scaleX(0); transform-origin: left center;
+}
+.proto-prog-item[data-done="true"] .proto-prog-fill { background: var(--green); }
+.proto-prog-item[data-fail="true"] .proto-prog-fill { background: var(--red); }
+.proto-prog-label { font-family: var(--mono); font-size: 0.66rem; color: var(--ink-3); }
+.proto-prog-item[data-active="true"] .proto-prog-label { color: var(--ink); font-weight: 600; }
 
 /* 1. Teamwork 3-Owner Handshake & Bond Flow Stage */
 .tw-track-wrap { position: relative; padding: 0.35rem 0 0.25rem; }
@@ -873,14 +898,15 @@ dialog.graph-modal { width: min(1060px, calc(100vw - 36px)); }
 .ctrl-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
 .ctrl-panel-title { font-size: 0.88rem; font-weight: 600; color: var(--ink); margin: 0; }
 
-/* 20-Step Tool-Call Conveyor + Gateway Epoch Barrier */
+/* 20-Step Tool-Call Conveyor + Gateway Epoch Barrier (Fluid 100% Fit) */
 .conveyor-wrap {
-  display: flex; align-items: center; gap: 3px; width: 100%; padding: 0.25rem 0;
-  overflow-x: auto;
+  display: grid; grid-template-columns: 24px auto repeat(19, minmax(0, 1fr));
+  align-items: center; gap: 3px; width: 100%; padding: 0.25rem 0;
 }
+@media (max-width: 640px) { .conveyor-wrap { display: flex; flex-wrap: wrap; gap: 4px; } }
 .step-cell {
-  flex: 1 1 0; min-width: 19px; height: 28px; border-radius: 6px;
-  display: grid; place-items: center; font-family: var(--mono); font-size: 0.63rem; font-weight: 600;
+  min-width: 17px; height: 28px; border-radius: 6px;
+  display: grid; place-items: center; font-family: var(--mono); font-size: 0.62rem; font-weight: 600;
   background: var(--surface); border: 0.5px solid var(--sep); color: var(--ink-3);
   transition: transform 200ms var(--ease-out), background-color 200ms var(--ease-out), border-color 200ms var(--ease-out), color 200ms var(--ease-out), opacity 200ms var(--ease-out);
 }
@@ -927,7 +953,7 @@ dialog.graph-modal { width: min(1060px, calc(100vw - 36px)); }
 }
 .hold-stop-btn.holding .hold-stop-fill {
   clip-path: inset(0 0 0 0);
-  transition: clip-path 1000ms linear;
+  transition: clip-path 1200ms linear;
 }
 .hold-stop-label { position: relative; z-index: 1; }
 

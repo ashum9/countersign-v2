@@ -222,47 +222,82 @@
               <button type="button" id="run-task-btn" class="btn primary">Dispatch Mission →</button>
             </div>
 
-            <!-- Animated Teamwork Protocol Stage (3-Owner Handshake + Bond Lock + Failover) -->
+            <!-- Animated Teamwork Protocol Stage (GSAP 3 Curved SVG Circuit + 3-Owner Handshake) -->
             <div id="teamwork-stage" class="anim-stage" aria-live="polite">
               <div class="anim-stage-head">
                 <div class="anim-stage-caption">
                   <span id="tw-status-badge" class="badge accent">3-OWNER PROTOCOL</span>
-                  <span id="tw-caption-text">Dispatch a mission above or preview the 3-owner handshake, 80% bond lock &amp; slash failover.</span>
+                  <span id="tw-step-tag" class="chip muted">Ready</span>
                 </div>
                 <div class="anim-stage-actions">
                   <button type="button" class="btn sm" id="tw-preview-honest">Play Honest Flow</button>
                   <button type="button" class="btn sm warn" id="tw-preview-slash">Play Slash + Failover</button>
+                  <button type="button" class="btn sm" id="tw-pause-btn" disabled>Pause</button>
+                  <button type="button" class="btn sm" id="tw-slow-btn" aria-pressed="false">0.5× Slow</button>
                 </div>
               </div>
-              <div class="tw-track-wrap" id="tw-track-wrap">
-                <div class="tw-rail-line" aria-hidden="true"></div>
-                <div id="tw-packet" class="anim-packet" aria-hidden="true">RFC 9421</div>
-                <div class="tw-bus">
-                  <div class="tw-node" id="tw-node-coord" data-state="idle">
-                    <span class="tw-node-role">Owner A · Requester</span>
-                    <span class="tw-node-name">coordinator-1</span>
-                    <span class="tw-node-sub">Discover &amp; Lease</span>
-                    <span class="tw-node-pill" id="tw-pill-coord">Ready</span>
-                  </div>
-                  <div class="tw-node" id="tw-node-worker" data-state="idle">
-                    <span class="tw-node-role">Owner B/D · Worker</span>
-                    <span class="tw-node-name" id="tw-worker-name">producer-1</span>
-                    <span class="tw-node-sub" id="tw-worker-sub">80% Bond Lock</span>
-                    <span class="tw-node-pill" id="tw-pill-worker">Standby</span>
-                  </div>
-                  <div class="tw-node" id="tw-node-verifier" data-state="idle">
-                    <span class="tw-node-role">Owner C · Verifier</span>
-                    <span class="tw-node-name">verifier-1</span>
-                    <span class="tw-node-sub">Deterministic Check</span>
-                    <span class="tw-node-pill" id="tw-pill-verifier">Idle</span>
-                  </div>
-                  <div class="tw-node" id="tw-node-vault" data-state="idle">
-                    <span class="tw-node-role">Log &amp; Settlement</span>
-                    <span class="tw-node-name" id="tw-vault-name">3-Owner Receipt</span>
-                    <span class="tw-node-sub" id="tw-vault-sub">RFC 9162 + pool:insurance</span>
-                    <span class="tw-node-pill" id="tw-pill-vault">sum=0</span>
-                  </div>
+
+              <div class="proto-narration">
+                <span id="tw-caption-text" class="proto-narration-text">Dispatch a mission above or click Play to step through the 3-owner handshake, 80% bond lock &amp; slash failover.</span>
+              </div>
+
+              <div class="diagram-stage">
+                <svg id="tw-circuit-svg" class="diagram-svg" viewBox="0 0 800 84" aria-hidden="true">
+                  <path d="M 100 54 C 155 16, 245 16, 300 54" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M 300 54 C 355 16, 445 16, 500 54" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M 500 54 C 555 16, 645 16, 700 54" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-linecap="round"/>
+                  <path d="M 300 58 C 420 82, 580 82, 700 58" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="1.5" stroke-dasharray="4 4"/>
+
+                  <path id="tw-arc-1" d="M 100 54 C 155 16, 245 16, 300 54" fill="none" stroke="#2E6FD8" stroke-width="2.6" stroke-linecap="round" opacity="0"/>
+                  <path id="tw-arc-2" d="M 300 54 C 355 16, 445 16, 500 54" fill="none" stroke="#2E6FD8" stroke-width="2.6" stroke-linecap="round" opacity="0"/>
+                  <path id="tw-arc-3" d="M 500 54 C 555 16, 645 16, 700 54" fill="none" stroke="#699F8D" stroke-width="2.6" stroke-linecap="round" opacity="0"/>
+                  <path id="tw-arc-slash" d="M 300 58 C 420 82, 580 82, 700 58" fill="none" stroke="#DC6860" stroke-width="2.6" stroke-dasharray="6 4" stroke-linecap="round" opacity="0"/>
+                  <path id="tw-arc-recover" d="M 100 54 C 155 16, 245 16, 300 54" fill="none" stroke="#D49A4E" stroke-width="2.6" stroke-linecap="round" opacity="0"/>
+
+                  <circle id="tw-dot-0" cx="100" cy="54" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+                  <circle id="tw-dot-1" cx="300" cy="54" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+                  <circle id="tw-dot-2" cx="500" cy="54" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+                  <circle id="tw-dot-3" cx="700" cy="54" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+
+                  <g id="tw-token" opacity="0">
+                    <rect id="tw-token-bg" x="-60" y="-13" width="120" height="24" rx="12" fill="#2E6FD8"/>
+                    <text id="tw-token-txt" x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-family="SF Mono, ui-monospace, Menlo, monospace" font-size="10" font-weight="700">RFC 9421</text>
+                  </g>
+                </svg>
+              </div>
+
+              <div class="tw-bus">
+                <div class="tw-node" id="tw-node-coord" data-state="idle">
+                  <span class="tw-node-role">Owner A · Requester</span>
+                  <span class="tw-node-name">coordinator-1</span>
+                  <span class="tw-node-sub">Discover &amp; Lease</span>
+                  <span class="tw-node-pill" id="tw-pill-coord">Ready</span>
                 </div>
+                <div class="tw-node" id="tw-node-worker" data-state="idle">
+                  <span class="tw-node-role">Owner B/D · Worker</span>
+                  <span class="tw-node-name" id="tw-worker-name">producer-1</span>
+                  <span class="tw-node-sub" id="tw-worker-sub">80% Bond Lock</span>
+                  <span class="tw-node-pill" id="tw-pill-worker">Standby</span>
+                </div>
+                <div class="tw-node" id="tw-node-verifier" data-state="idle">
+                  <span class="tw-node-role">Owner C · Verifier</span>
+                  <span class="tw-node-name">verifier-1</span>
+                  <span class="tw-node-sub">Deterministic Check</span>
+                  <span class="tw-node-pill" id="tw-pill-verifier">Idle</span>
+                </div>
+                <div class="tw-node" id="tw-node-vault" data-state="idle">
+                  <span class="tw-node-role">Log &amp; Settlement</span>
+                  <span class="tw-node-name" id="tw-vault-name">3-Owner Receipt</span>
+                  <span class="tw-node-sub" id="tw-vault-sub">RFC 9162 + pool:insurance</span>
+                  <span class="tw-node-pill" id="tw-pill-vault">sum=0</span>
+                </div>
+              </div>
+
+              <div class="proto-progress" id="tw-progress">
+                <div class="proto-prog-item" data-step="0"><div class="proto-prog-bar"><div class="proto-prog-fill"></div></div><span class="proto-prog-label">1. Lease &amp; Bond</span></div>
+                <div class="proto-prog-item" data-step="1"><div class="proto-prog-bar"><div class="proto-prog-fill"></div></div><span class="proto-prog-label">2. Signed Delivery</span></div>
+                <div class="proto-prog-item" data-step="2"><div class="proto-prog-bar"><div class="proto-prog-fill"></div></div><span class="proto-prog-label">3. Deterministic Check</span></div>
+                <div class="proto-prog-item" data-step="3"><div class="proto-prog-bar"><div class="proto-prog-fill"></div></div><span class="proto-prog-label">4. Receipt / Failover</span></div>
               </div>
             </div>
 
@@ -656,19 +691,46 @@
           </div>
           <span class="badge bad">18 Variants + 6 Fuzz</span>
         </div>
-        <!-- Animated Live Attack Defense Pipeline -->
+        <!-- Animated Live Attack Defense Pipeline (GSAP 3 SVG Trajectory + Radial Shockwave) -->
         <div id="attack-defense-stage" class="anim-stage defense-stage" aria-live="polite">
           <div class="anim-stage-head">
             <div class="anim-stage-caption">
               <span id="def-status-badge" class="badge ok">SHIELD ARMED</span>
-              <span id="def-caption-text">Click any attack below to watch the live RFC 9421 request collide with its exact cryptographic gate.</span>
+              <span id="def-reason-pill" class="chip ok">0 Breaches</span>
             </div>
             <div class="anim-stage-actions">
               <button type="button" class="btn sm" id="def-sweep-btn">Play 3-Attack Sweep</button>
+              <button type="button" class="btn sm" id="def-pause-btn" disabled>Pause</button>
+              <button type="button" class="btn sm" id="def-slow-btn" aria-pressed="false">0.5× Slow</button>
             </div>
           </div>
+
+          <div class="proto-narration">
+            <span id="def-caption-text" class="proto-narration-text">Click any attack below to fire a live RFC 9421 request and watch it collide with its exact cryptographic gate.</span>
+          </div>
+
+          <div class="diagram-stage">
+            <svg id="def-circuit-svg" class="diagram-svg" viewBox="0 0 960 88" aria-hidden="true">
+              <line x1="80" y1="42" x2="880" y2="42" stroke="rgba(255,255,255,0.10)" stroke-width="2" stroke-linecap="round"/>
+              <line id="def-beam" x1="80" y1="42" x2="80" y2="42" stroke="#DC6860" stroke-width="2.8" stroke-linecap="round" opacity="0"/>
+
+              <circle cx="80" cy="42" r="5" fill="#241414" stroke="#DC6860" stroke-width="2"/>
+              <circle id="def-dot-1" cx="240" cy="42" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+              <circle id="def-dot-2" cx="400" cy="42" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+              <circle id="def-dot-3" cx="560" cy="42" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+              <circle id="def-dot-4" cx="720" cy="42" r="5" fill="#151517" stroke="#6E6E73" stroke-width="2"/>
+              <circle id="def-dot-core" cx="880" cy="42" r="6" fill="#12211C" stroke="#699F8D" stroke-width="2.2"/>
+
+              <circle id="def-shockwave" cx="240" cy="42" r="14" fill="none" stroke="#DC6860" stroke-width="2.2" opacity="0"/>
+
+              <g id="def-token" opacity="0">
+                <rect x="-56" y="-13" width="112" height="24" rx="12" fill="#DC6860"/>
+                <text id="def-token-txt" x="0" y="3" text-anchor="middle" fill="#FFFFFF" font-family="SF Mono, ui-monospace, Menlo, monospace" font-size="10" font-weight="700">ATTACK</text>
+              </g>
+            </svg>
+          </div>
+
           <div class="defense-lane" id="defense-lane">
-            <div id="def-packet" class="anim-packet tone-bad" aria-hidden="true">ATTACK</div>
             <div class="def-gate source" id="def-node-src" data-state="idle">
               <span class="def-gate-idx">Adversary</span>
               <span class="def-gate-title" id="def-src-title">Inbound Attack</span>
@@ -835,9 +897,9 @@
                 <p class="kicker">Live Gateway Lease Cutoff</p>
                 <h3 class="ctrl-panel-title">20-Step Tool-Call Conveyor &amp; Epoch Kill Switch</h3>
               </div>
-              <button type="button" id="hold-stop-trigger" class="hold-stop-btn" title="Press and hold 1s to fire live Gateway Emergency Stop">
+              <button type="button" id="hold-stop-trigger" class="hold-stop-btn" title="Press and hold 1.2s to fire live Gateway Emergency Stop">
                 <span class="hold-stop-fill" aria-hidden="true"></span>
-                <span class="hold-stop-label" id="hold-stop-label">Hold 1s to Kill Lease</span>
+                <span class="hold-stop-label" id="hold-stop-label">Hold 1.2s to Kill Lease</span>
               </button>
             </div>
             <div class="conveyor-wrap" id="stop-conveyor" aria-label="20-step gateway lease execution conveyor">
@@ -994,6 +1056,7 @@
     </div>
   </dialog>
 
+  <script src="/static/vendor/gsap.min.js" defer></script>
   <script src="/static/console.js" defer></script>
 </body>
 </html>

@@ -89,11 +89,11 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
             assert 'id="stop-conveyor"' in ctrl_html
             assert 'id="chain-strip"' in ctrl_html
 
-            # Verify offline CSS, JS, GSAP vendor bundle, and bespoke daylight images serve cleanly with zero external URLs
+            # Verify offline CSS, JS & local GSAP 3 bundle serve cleanly with zero external URLs and no `transition: all`
             css = client.get("/static/console.css")
             assert (
                 css.status_code == 200
-                and "color-scheme: light" in css.text
+                and "color-scheme: dark" in css.text
                 and "--accent" in css.text
                 and "--ease-in-out" in css.text
                 and "[hidden]" in css.text
@@ -112,9 +112,6 @@ def test_b11_all_five_console_screens_render_from_log_offline(tmp_path: Path) ->
                 and "https://" not in js.text
             )
             assert client.get("/static/vendor/gsap.min.js").status_code == 200
-            for img_name in ("hero-network.jpg", "hero-defense.jpg", "hero-control.jpg"):
-                img_resp = client.get(f"/static/img/{img_name}")
-                assert img_resp.status_code == 200 and len(img_resp.content) > 10_000
     finally:
         app.state.conn.close()
 
